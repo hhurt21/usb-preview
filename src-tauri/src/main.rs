@@ -7,12 +7,14 @@ mod diag;
 mod diskrate;
 mod display;
 mod overview;
+mod perf;
 mod power;
 mod ram;
 mod smart;
 mod sound;
 mod spec;
 mod store;
+mod taskmgr;
 mod usbinfo;
 mod watch;
 
@@ -224,6 +226,51 @@ fn get_disk_rates() -> Result<Vec<diskrate::DiskRate>, String> {
 #[tauri::command]
 async fn get_cache_policy() -> Result<Vec<browser::BrowserCache>, String> {
     tauri::async_runtime::spawn_blocking(browser::list).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct TaskMgrReply {
+    procs: Vec<taskmgr::Proc>,
+    perf: perf::Perf,
+}
+
+/// タスク マネージャー: プロセスの一覧と性能を一緒に (GPU の割合はプロセスに混ぜる)
+#[tauri::command]
+async fn get_taskmgr() -> Result<TaskMgrReply, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let perf = perf::read()?;
+        let mut procs = taskmgr::list()?;
+        for p in &mut procs {
+            if let Some((g, e, m)) = perf.proc_gpu.get(&p.pid) {
+                p.gpu = *g;
+                p.gpu_engine = e.clone();
+                p.gpu_memory = *m;
+            }
+        }
+        Ok(TaskMgrReply { procs, perf })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_process_detail(pid: u32) -> Result<taskmgr::ProcDetail, String> {
+    tauri::async_runtime::spawn_blocking(move || taskmgr::detail(pid)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn kill_process(pid: u32, name: String) -> Result<(), String> {
+    taskmgr::kill(pid, &name)
+}
+
+#[tauri::command]
+fn open_process_location(path: String) -> Result<(), String> {
+    taskmgr::open_location(&path)
+}
+
+#[tauri::command]
+async fn get_hw_sensors() -> Result<Vec<perf::HwSensor>, String> {
+    tauri::async_runtime::spawn_blocking(perf::hw_sensors).await.map_err(|e| e.to_string())
 }
 
 /// ブラウザーを閉じて、タブごと開き直す (管理者で動いているときは閉じるだけ)
@@ -620,6 +667,11 @@ fn main() {
             get_cache_policy,
             set_cache_policy,
             restart_browser,
+            get_taskmgr,
+            get_process_detail,
+            kill_process,
+            open_process_location,
+            get_hw_sensors,
             get_usb_ports,
             get_proc_io_rates,
             reset_proc_io_totals,
