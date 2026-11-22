@@ -281,8 +281,15 @@ async fn restart_browser(id: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn set_cache_policy(id: String, small: bool) -> Result<Vec<browser::BrowserCache>, String> {
-    tauri::async_runtime::spawn_blocking(move || browser::set(&id, small)).await.map_err(|e| e.to_string())?
+async fn set_cache_policy(id: String, mode: String, dir: Option<String>) -> Result<Vec<browser::BrowserCache>, String> {
+    let mode = browser::Mode::parse(&mode).ok_or("知らない決め方です")?;
+    tauri::async_runtime::spawn_blocking(move || browser::set(&id, mode, dir.as_deref())).await.map_err(|e| e.to_string())?
+}
+
+/// キャッシュの置き場所の最初の案 (D:\BrowserCache など。無ければ空)
+#[tauri::command]
+fn get_cache_base() -> String {
+    browser::suggest_base()
 }
 
 /// NVMe SSD の健康記録 (管理者のときだけ。普通の権限なら空)
@@ -666,6 +673,7 @@ fn main() {
             get_disk_rates,
             get_cache_policy,
             set_cache_policy,
+            get_cache_base,
             restart_browser,
             get_taskmgr,
             get_process_detail,

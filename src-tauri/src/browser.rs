@@ -2,6 +2,8 @@
 //! やり方はブラウザーによって 3 通り:
 //! - ポリシー (HKCU\Software\Policies\…\DiskCacheSize): Chromium 系で会社がポリシーに対応している物。どこから開いても効く
 //! - user.js: Firefox 系。プロファイルごとの設定ファイルに書く
+//! キャッシュは 8 MB にする (Small) か、置き場所を別のドライブに変える (Move: DiskCacheDir / --disk-cache-dir /
+//! browser.cache.disk.parent_directory) かを選べる。
 //! - ショートカット: ポリシーに対応していない Chromium 系。スタート・デスクトップ・タスク バーのショートカットに
 //!   `--disk-cache-size=` を足す。ほかのアプリのリンクから開いたときは効かない
 //! どれも自分のユーザーの中だけを変えるので、管理者の権限は要らない。
@@ -168,10 +170,36 @@ pub fn restart(id: &str, is_admin: bool) -> Result<String, String> {
         cmd.arg("--restore-last-session");
     }
     if let Method::Shortcut = d.method {
-        cmd.arg(FLAG);
+        // ショートカットの方式は、設定を書いたショートカットそのものから開く (書いた指定がそのまま効く)
+        if let Some((lnk, _, _)) = shortcuts(&exe, None).into_iter().next() {
+            std::process::Command::new("explorer.exe").arg(lnk).spawn().map_err(|e| format!("開き直せませんでした: {e}"))?;
+            return Ok(format!("{} を開き直しました。開いていたタブは戻らないことがあります（ブラウザーの「履歴」から開き直せます）", d.name));
+        }
     }
     cmd.spawn().map_err(|e| format!("開き直せませんでした: {e}"))?;
     Ok(format!("{} を開き直しました。開いていたタブは戻らないことがあります（ブラウザーの「履歴」から開き直せます）", d.name))
+}
+
+/// キャッシュの決め方
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode {
+    /// ブラウザーにまかせる (最初の設定)
+    Default,
+    /// 8 MB にする (書き込みが一番減るが、一部の動画サイトでシークが止まることがある)
+    Small,
+    /// 置き場所を変える (キャッシュはふつうに使い、書く先を別のドライブにする)
+    Move,
+}
+
+impl Mode {
+    pub fn parse(s: &str) -> Option<Mode> {
+        match s {
+            "default" => Some(Mode::Default),
+            "small" => Some(Mode::Small),
+            "move" => Some(Mode::Move),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -182,10 +210,12 @@ pub struct BrowserCache {
     pub method: String,
     pub tested: bool,
     pub installed: bool,
-    /// "small" (小さくしている) / "default" (ブラウザーにまかせている) / "partial" (一部だけ) / "none" (設定する場所がない)
+    /// "small" (8 MB) / "moved" (置き場所を変えた) / "default" (ブラウザーにまかせている) / "partial" (一部だけ) / "none" (設定する場所がない)
     pub state: String,
-    /// 何に書いたか (プロファイルの数・ショートカットの数など)
+    /// 何に書いたか (プロファイルの数・ショートカットの数・置き場所など)
     pub detail: String,
+    /// 置き場所を変えているときの場所
+    pub cache_dir: Option<String>,
     pub restart: String,
     /// 今開いているか
     pub running: bool,
@@ -206,21 +236,65 @@ fn installed_exe(d: &Def) -> Option<PathBuf> {
     d.exes.iter().map(|e| expand(e)).find(|p| p.exists())
 }
 
-// ---------- ポリシー ----------
-fn policy_get(key: &str) -> Option<u32> {
-    RegKey::predef(HKEY_CURRENT_USER).open_subkey(key).ok()?.get_value::<u32, _>("DiskCacheSize").ok()
+/// 置き場所の最初の案: Windows の入っていない固定ドライブ (D: など) の \BrowserCache。無ければ空
+pub fn suggest_base() -> String {
+    let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_ascii_uppercase();
+    for letter in b'D'..=b'Z' {
+        let root = format!("{}:\\", letter as char);
+        if format!("{}:", letter as char) == sys {
+            continue;
+        }
+        let w: Vec<u16> = root.encode_utf16().chain([0]).collect();
+        // DRIVE_FIXED = 3 (USB メモリや DVD は選ばない)
+        let kind = unsafe { windows::Win32::Storage::FileSystem::GetDriveTypeW(windows::core::PCWSTR(w.as_ptr())) };
+        if kind == 3 {
+            return format!("{}:\\BrowserCache", letter as char);
+        }
+    }
+    String::new()
 }
 
-fn policy_set(key: &str, small: bool) -> Result<(), String> {
+/// ブラウザーごとのフォルダー (例: D:\BrowserCache\Google Chrome)
+fn browser_dir(base: &str, d: &Def) -> PathBuf {
+    let safe: String = d.name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
+    PathBuf::from(base).join(safe)
+}
+
+fn check_base(base: Option<&str>) -> Result<String, String> {
+    let b = base.unwrap_or("").trim().trim_end_matches('\\').to_string();
+    if b.is_empty() {
+        return Err("キャッシュを置くフォルダーを決めてください".into());
+    }
+    let p = Path::new(&b);
+    if !p.is_absolute() || b.len() < 3 {
+        return Err("フォルダーは D:\\BrowserCache のように、ドライブから書いてください".into());
+    }
+    let root: String = b.chars().take(3).collect();
+    if !Path::new(&root).exists() {
+        return Err(format!("{root} のドライブが見つかりません"));
+    }
+    std::fs::create_dir_all(p).map_err(|e| format!("フォルダーを作れませんでした: {e}"))?;
+    Ok(b)
+}
+
+// ---------- ポリシー ----------
+fn policy_get(key: &str) -> (Option<u32>, Option<String>) {
+    let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(key) else { return (None, None) };
+    (k.get_value::<u32, _>("DiskCacheSize").ok(), k.get_value::<String, _>("DiskCacheDir").ok())
+}
+
+fn policy_set(key: &str, mode: Mode, dir: Option<&Path>) -> Result<(), String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    if small {
-        let (k, _) = hkcu.create_subkey(key).map_err(|e| e.to_string())?;
-        k.set_value("DiskCacheSize", &SMALL_CACHE).map_err(|e| e.to_string())
-    } else {
-        if let Ok(k) = hkcu.open_subkey_with_flags(key, KEY_ALL_ACCESS) {
-            let _ = k.delete_value("DiskCacheSize");
+    let (k, _) = hkcu.create_subkey(key).map_err(|e| e.to_string())?;
+    let _ = k.delete_value("DiskCacheSize");
+    let _ = k.delete_value("DiskCacheDir");
+    match mode {
+        Mode::Small => k.set_value("DiskCacheSize", &SMALL_CACHE).map_err(|e| e.to_string()),
+        Mode::Move => {
+            let d = dir.ok_or("フォルダーがありません")?;
+            k.set_value("DiskCacheDir", &d.to_string_lossy().to_string()).map_err(|e| e.to_string())
         }
-        Ok(())
+        Mode::Default => Ok(()),
     }
 }
 
@@ -243,38 +317,65 @@ fn split_userjs(text: &str) -> (String, Option<String>) {
     }
 }
 
-pub fn userjs_block(small: bool) -> String {
-    let body = if small {
-        "user_pref(\"browser.cache.disk.smart_size.enabled\", false);\n\
-         user_pref(\"browser.cache.disk.capacity\", 8192);\n\
-         user_pref(\"browser.cache.disk.max_entry_size\", 1024);"
-    } else {
+fn js_string(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+pub fn userjs_block(mode: Mode, dir: Option<&Path>) -> String {
+    let body = match mode {
+        Mode::Small => "user_pref(\"browser.cache.disk.smart_size.enabled\", false);\n\
+                        user_pref(\"browser.cache.disk.capacity\", 8192);\n\
+                        user_pref(\"browser.cache.disk.max_entry_size\", 1024);\n\
+                        user_pref(\"browser.cache.disk.parent_directory\", \"\");"
+            .to_string(),
+        Mode::Move => format!(
+            "user_pref(\"browser.cache.disk.smart_size.enabled\", true);\n\
+             user_pref(\"browser.cache.disk.capacity\", 256000);\n\
+             user_pref(\"browser.cache.disk.max_entry_size\", 51200);\n\
+             user_pref(\"browser.cache.disk.parent_directory\", {});",
+            js_string(&dir.map(|d| d.to_string_lossy().to_string()).unwrap_or_default())
+        ),
         // user.js を消しても前の値が残る作りなので、元の値 (Firefox の最初の設定) を書いて戻す
-        "user_pref(\"browser.cache.disk.smart_size.enabled\", true);\n\
-         user_pref(\"browser.cache.disk.capacity\", 256000);\n\
-         user_pref(\"browser.cache.disk.max_entry_size\", 51200);"
+        Mode::Default => "user_pref(\"browser.cache.disk.smart_size.enabled\", true);\n\
+                          user_pref(\"browser.cache.disk.capacity\", 256000);\n\
+                          user_pref(\"browser.cache.disk.max_entry_size\", 51200);\n\
+                          user_pref(\"browser.cache.disk.parent_directory\", \"\");"
+            .to_string(),
     };
     format!("{UJ_BEGIN}\n{body}\n{UJ_END}\n")
 }
 
-fn userjs_is_small(dir: &Path) -> bool {
+/// このプロファイルが今どうなっているか (Small / Move(場所) / Default)
+fn userjs_state(dir: &Path) -> (Mode, Option<String>) {
     let text = std::fs::read_to_string(dir.join("user.js")).unwrap_or_default();
-    matches!(split_userjs(&text).1, Some(b) if b.contains("\"browser.cache.disk.capacity\", 8192"))
+    let Some(b) = split_userjs(&text).1 else { return (Mode::Default, None) };
+    if b.contains("\"browser.cache.disk.capacity\", 8192") {
+        return (Mode::Small, None);
+    }
+    let key = "\"browser.cache.disk.parent_directory\", \"";
+    if let Some(i) = b.find(key) {
+        let rest = &b[i + key.len()..];
+        let v = rest.split("\");").next().unwrap_or("").replace("\\\\", "\\");
+        if !v.is_empty() {
+            return (Mode::Move, Some(v));
+        }
+    }
+    (Mode::Default, None)
 }
 
-fn userjs_set(dir: &Path, small: bool) -> Result<(), String> {
+fn userjs_set(dir: &Path, mode: Mode, cache_dir: Option<&Path>) -> Result<(), String> {
     let path = dir.join("user.js");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let (rest, block) = split_userjs(&text);
     // もともとこのアプリが書いていなくて、元に戻すだけなら何もしない
-    if !small && block.is_none() {
+    if mode == Mode::Default && block.is_none() {
         return Ok(());
     }
     let mut out = rest;
     if !out.is_empty() {
         out.push_str("\n\n");
     }
-    out.push_str(&userjs_block(small));
+    out.push_str(&userjs_block(mode, cache_dir));
     std::fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -306,9 +407,9 @@ fn ps_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
-/// exe を指すショートカットを探して、指定を足す (small) か外す。mode="read" なら数えるだけ。
-/// 返事: 1 行 = "パス|指定が入っているか(1/0)|書けたか(1/0/-)"
-fn shortcuts(exe: &Path, mode: &str) -> Vec<(String, bool, Option<bool>)> {
+/// exe を指すショートカットを探して、キャッシュの指定を入れ替える。write=None なら数えるだけ。
+/// 返事: (パス, 今の指定 "none"/"small"/"moved", 書けたか)
+fn shortcuts(exe: &Path, write: Option<&str>) -> Vec<(String, String, Option<bool>)> {
     let dirs: Vec<String> = shortcut_dirs().iter().map(|d| ps_quote(&d.to_string_lossy())).collect();
     if dirs.is_empty() {
         return Vec::new();
@@ -317,24 +418,23 @@ fn shortcuts(exe: &Path, mode: &str) -> Vec<(String, bool, Option<bool>)> {
         r#"[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $sh = New-Object -ComObject WScript.Shell
 $exe = {exe}
-$flag = '{FLAG}'
+$write = {write}
 foreach ($d in @({dirs})) {{
   Get-ChildItem -LiteralPath $d -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {{
     $l = $sh.CreateShortcut($_.FullName)
     if ($l.TargetPath -ne $exe) {{ return }}
-    $has = $l.Arguments -like "*--disk-cache-size=*"
     $ok = '-'
-    if ('{mode}' -eq 'small' -and -not $has) {{
-      $l.Arguments = ($l.Arguments + ' ' + $flag).Trim()
-      try {{ $l.Save(); $ok = '1'; $has = $true }} catch {{ $ok = '0' }}
-    }} elseif ('{mode}' -eq 'default' -and $has) {{
-      $l.Arguments = (($l.Arguments -replace '\s*--disk-cache-size=\S+', '')).Trim()
-      try {{ $l.Save(); $ok = '1'; $has = $false }} catch {{ $ok = '0' }}
+    if ($null -ne $write) {{
+      $a = ($l.Arguments -replace '\s*--disk-cache-(size|dir)=("[^"]*"|\S+)', '').Trim()
+      $l.Arguments = ($a + ' ' + $write).Trim()
+      try {{ $l.Save(); $ok = '1' }} catch {{ $ok = '0' }}
     }}
-    "$($_.FullName)|$([int]$has)|$ok"
+    $kind = if ($l.Arguments -match '--disk-cache-dir=') {{ 'moved' }} elseif ($l.Arguments -match '--disk-cache-size=') {{ 'small' }} else {{ 'none' }}
+    "$($_.FullName)|$kind|$ok"
   }}
 }}"#,
         exe = ps_quote(&exe.to_string_lossy()),
+        write = write.map(ps_quote).unwrap_or_else(|| "$null".into()),
         dirs = dirs.join(","),
     );
     ps(&script)
@@ -343,38 +443,81 @@ foreach ($d in @({dirs})) {{
         .filter_map(|l| {
             let mut it = l.trim().rsplitn(3, '|');
             let ok = it.next()?;
-            let has = it.next()? == "1";
+            let kind = it.next()?.to_string();
             let path = it.next()?.to_string();
-            Some((path, has, match ok { "1" => Some(true), "0" => Some(false), _ => None }))
+            Some((path, kind, match ok { "1" => Some(true), "0" => Some(false), _ => None }))
         })
         .collect()
 }
 
 // ---------- まとめ ----------
+fn summarize(kinds: &[&str]) -> &'static str {
+    if kinds.is_empty() {
+        return "none";
+    }
+    let all = |k: &str| kinds.iter().all(|x| *x == k);
+    if all("small") {
+        "small"
+    } else if all("moved") {
+        "moved"
+    } else if all("default") {
+        "default"
+    } else {
+        "partial"
+    }
+}
+
 fn status(d: &Def) -> BrowserCache {
     let exe = installed_exe(d);
+    let mut cache_dir = None;
     let (method, state, detail) = match d.method {
         Method::Policy(key) => {
-            let v = policy_get(key);
-            let st = match v {
-                Some(n) if n <= 16_000_000 => "small",
-                Some(_) => "partial",
-                None => "default",
+            let (size, dir) = policy_get(key);
+            let st = if dir.is_some() {
+                "moved"
+            } else {
+                match size {
+                    Some(n) if n <= 16_000_000 => "small",
+                    Some(_) => "partial",
+                    None => "default",
+                }
             };
-            ("policy", st.to_string(), match v { Some(n) => format!("ポリシー {} MB", n / 1_000_000), None => String::new() })
+            let detail = match (&dir, size) {
+                (Some(p), _) => format!("置き場所 {p}"),
+                (None, Some(n)) => format!("ポリシー {} MB", n / 1_000_000),
+                _ => String::new(),
+            };
+            cache_dir = dir;
+            ("policy", st.to_string(), detail)
         }
         Method::UserJs(root) => {
             let ps = profiles(root);
-            let small = ps.iter().filter(|p| userjs_is_small(p)).count();
-            let st = if ps.is_empty() { "none" } else if small == ps.len() { "small" } else if small == 0 { "default" } else { "partial" };
-            ("userjs", st.to_string(), format!("プロファイル {} 個中 {} 個", ps.len(), small))
+            let states: Vec<(Mode, Option<String>)> = ps.iter().map(|p| userjs_state(p)).collect();
+            let kinds: Vec<&str> = states
+                .iter()
+                .map(|(m, _)| match m {
+                    Mode::Small => "small",
+                    Mode::Move => "moved",
+                    Mode::Default => "default",
+                })
+                .collect();
+            cache_dir = states.iter().find_map(|(_, d)| d.clone());
+            let changed = kinds.iter().filter(|k| **k != "default").count();
+            ("userjs", summarize(&kinds).to_string(), format!("プロファイル {} 個中 {} 個を変更", ps.len(), changed))
         }
         Method::Shortcut => match &exe {
             Some(e) => {
-                let list = shortcuts(e, "read");
-                let with = list.iter().filter(|x| x.1).count();
-                let st = if list.is_empty() { "none" } else if with == list.len() { "small" } else if with == 0 { "default" } else { "partial" };
-                ("shortcut", st.to_string(), format!("ショートカット {} 個中 {} 個", list.len(), with))
+                let list = shortcuts(e, None);
+                let kinds: Vec<&str> = list
+                    .iter()
+                    .map(|x| match x.1.as_str() {
+                        "small" => "small",
+                        "moved" => "moved",
+                        _ => "default",
+                    })
+                    .collect();
+                let changed = kinds.iter().filter(|k| **k != "default").count();
+                ("shortcut", summarize(&kinds).to_string(), format!("ショートカット {} 個中 {} 個を変更", list.len(), changed))
             }
             None => ("shortcut", "none".to_string(), String::new()),
         },
@@ -387,6 +530,7 @@ fn status(d: &Def) -> BrowserCache {
         installed: exe.is_some(),
         state,
         detail,
+        cache_dir,
         restart: d.restart.into(),
         running: exe.as_ref().map(|e| !running_pids(e).is_empty()).unwrap_or(false),
     }
@@ -396,22 +540,37 @@ pub fn list() -> Vec<BrowserCache> {
     DEFS.iter().map(status).collect()
 }
 
-/// small=true でキャッシュを小さく、false で元に戻す。書けなかった所があれば Err に理由
-pub fn set(id: &str, small: bool) -> Result<Vec<BrowserCache>, String> {
+/// キャッシュの決め方を変える。Move のときは base (例: D:\BrowserCache) の下にブラウザーごとのフォルダーを作る
+pub fn set(id: &str, mode: Mode, base: Option<&str>) -> Result<Vec<BrowserCache>, String> {
     let d = DEFS.iter().find(|d| d.id == id).ok_or("知らないブラウザーです")?;
+    let base = if mode == Mode::Move { Some(check_base(base)?) } else { None };
+    let dir = base.as_deref().map(|b| browser_dir(b, d));
+    if let Some(p) = &dir {
+        std::fs::create_dir_all(p).map_err(|e| format!("フォルダーを作れませんでした: {e}"))?;
+    }
     let mut errors: Vec<String> = Vec::new();
     match d.method {
-        Method::Policy(key) => policy_set(key, small)?,
+        Method::Policy(key) => policy_set(key, mode, dir.as_deref())?,
         Method::UserJs(root) => {
             for p in profiles(root) {
-                if let Err(e) = userjs_set(&p, small) {
+                // Firefox は 1 つの置き場所を 1 つのプロファイルで使うので、プロファイルごとに分ける
+                let pdir = dir.as_ref().map(|d| d.join(p.file_name().unwrap_or_default()));
+                if let Some(x) = &pdir {
+                    let _ = std::fs::create_dir_all(x);
+                }
+                if let Err(e) = userjs_set(&p, mode, pdir.as_deref()) {
                     errors.push(e);
                 }
             }
         }
         Method::Shortcut => {
             let exe = installed_exe(d).ok_or("このブラウザーは入っていません")?;
-            for (path, _, ok) in shortcuts(&exe, if small { "small" } else { "default" }) {
+            let flag = match mode {
+                Mode::Small => FLAG.to_string(),
+                Mode::Move => format!("--disk-cache-dir=\"{}\"", dir.as_ref().unwrap().display()),
+                Mode::Default => String::new(),
+            };
+            for (path, _, ok) in shortcuts(&exe, Some(&flag)) {
                 if ok == Some(false) {
                     errors.push(format!("{path}（みんなのスタート メニューの物は管理者の権限が要ります）"));
                 }
@@ -432,16 +591,43 @@ mod tests {
     #[test]
     fn userjs_block_is_replaced_not_duplicated() {
         let user = "user_pref(\"a\", 1);";
-        let once = format!("{user}\n\n{}", userjs_block(true));
+        let once = format!("{user}\n\n{}", userjs_block(Mode::Small, None));
         let (rest, block) = split_userjs(&once);
         assert_eq!(rest, user);
         assert!(block.unwrap().contains("8192"));
         // 元に戻すと、同じ場所が元の値に置き換わる (ほかの行は残る)
-        let back = format!("{rest}\n\n{}", userjs_block(false));
+        let back = format!("{rest}\n\n{}", userjs_block(Mode::Default, None));
         let (rest2, block2) = split_userjs(&back);
         assert_eq!(rest2, user);
         assert!(block2.unwrap().contains("256000"));
         assert_eq!(back.matches(UJ_BEGIN).count(), 1);
+    }
+
+    #[test]
+    fn move_block_round_trips_folder() {
+        let dir = std::env::temp_dir().join(format!("usbwatch_uj_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("user.js"), "user_pref(\"keep\", 1);\n").unwrap();
+        let cache = Path::new(r"D:\BrowserCache\Firefox\abc.default");
+        userjs_set(&dir, Mode::Move, Some(cache)).unwrap();
+        let (m, d) = userjs_state(&dir);
+        assert_eq!(m, Mode::Move);
+        assert_eq!(d.as_deref(), Some(r"D:\BrowserCache\Firefox\abc.default"));
+        userjs_set(&dir, Mode::Small, None).unwrap();
+        assert_eq!(userjs_state(&dir).0, Mode::Small);
+        userjs_set(&dir, Mode::Default, None).unwrap();
+        assert_eq!(userjs_state(&dir).0, Mode::Default);
+        let text = std::fs::read_to_string(dir.join("user.js")).unwrap();
+        assert!(text.contains("\"keep\""));
+        assert_eq!(text.matches(UJ_BEGIN).count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_bad_base_folder() {
+        assert!(check_base(Some("")).is_err());
+        assert!(check_base(Some("relative\\x")).is_err());
+        assert!(check_base(Some("Q:\\nope")).is_err() || Path::new("Q:\\").exists());
     }
 
     #[test]
