@@ -1,15 +1,28 @@
 // 「SSD の書き込み」タブ。今の書き込みの速さ、ブラウザーのキャッシュの設定、SSD を長持ちさせる説明。
 // index.html の state・invoke・esc・setMsg と、icons.js の iconSvg を使う。
 
-const ssdState = { rates: [], procRates: [], history: new Map(), policy: [], timer: null };
+const ssdState = {
+  rates: [],
+  procRates: [],
+  history: new Map(),
+  policy: [],
+  timer: null,
+};
 
 const mbps = (b) => b / 1024 / 1024;
 const perDayGb = (bps) => (bps * 86400) / 1024 ** 3;
-const fmtMb = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+const fmtMb = (b) =>
+  b >= 1024 ** 3
+    ? `${(b / 1024 ** 3).toFixed(2)} GB`
+    : `${(b / 1024 / 1024).toFixed(1)} MB`;
 
 function procRateRows() {
-  if (!ssdState.procRates.length) return `<div class="sub">計測しています（2秒ごとに更新します）…</div>`;
-  const maxRate = Math.max(1024 * 1024, ...ssdState.procRates.map((p) => p.write_bytes_per_sec));
+  if (!ssdState.procRates.length)
+    return `<div class="sub">計測しています（2秒ごとに更新します）…</div>`;
+  const maxRate = Math.max(
+    1024 * 1024,
+    ...ssdState.procRates.map((p) => p.write_bytes_per_sec),
+  );
   return ssdState.procRates
     .map((p) => {
       const pct = Math.min(100, (p.write_bytes_per_sec / maxRate) * 100);
@@ -52,12 +65,13 @@ function rateRows() {
 const METHOD_WORD = {
   policy: "ポリシーで設定（どこから開いても効く）",
   userjs: "設定ファイル user.js に書く（プロファイルごと）",
-  shortcut: "ショートカットに指定を足す（ほかのアプリのリンクから開いたときは効かない）",
+  shortcut:
+    "ショートカットに指定を足す（ほかのアプリのリンクから開いたときは効かない）",
 };
 const STATE_WORD = {
-  small: "小さくしている",
-  default: "ブラウザーにまかせている（最初の設定）",
-  partial: "一部だけ小さくしている",
+  small: "オン（小さくしている）",
+  default: "オフ（ブラウザーにまかせている・最初の設定）",
+  partial: "一部だけオン",
   none: "設定する場所が見つからない",
 };
 
@@ -68,9 +82,10 @@ function browserRow(p) {
         <span class="pol-tag ${p.tested ? "ok" : "warn"}">${p.tested ? "この PC で効くのを確かめた" : "この PC では未確認"}</span></div>
       <div>${p.running ? `<span class="pol-tag ok">開いている</span> ` : ""}今：<span class="state">${esc(STATE_WORD[p.state] || p.state)}</span>${p.detail ? `<span class="sub">　${esc(p.detail)}</span>` : ""}</div>
       <div class="sub">${esc(METHOD_WORD[p.method] || "")}</div>
+      ${p.state === "small" || p.state === "partial" ? `<div class="sub warn-note">動画の途中から先にシークできないサイトがあったら、「オフにする」を押して開き直してください。</div>` : ""}
       <div class="row-btns">
-        <button class="primary" data-pol="${p.id}" data-small="1" ${!canSet || p.state === "small" ? "disabled" : ""}>キャッシュを小さくする</button>
-        <button data-pol="${p.id}" data-small="0" ${!canSet || p.state === "default" ? "disabled" : ""}>元に戻す</button>
+        <button class="primary" data-pol="${p.id}" data-small="1" ${!canSet || p.state === "small" ? "disabled" : ""}>オンにする（小さくする）</button>
+        <button data-pol="${p.id}" data-small="0" ${!canSet || p.state === "default" ? "disabled" : ""}>オフにする（元に戻す）</button>
         <button data-restart="${p.id}" ${p.running ? "" : "disabled"}>今すぐ開き直す</button>
       </div>
       <div class="sub">変えたあとは開き直すと効きます（「今すぐ開き直す」で自動。ただし開いていたタブは戻らないことがあります。タブを残すなら下のアドレスで自分で開き直してください）。手で開き直すなら：${p.restart.includes("://") ? `アドレス欄に <code>${esc(p.restart)}</code> と入れて Enter` : esc(p.restart)}</div>
@@ -81,8 +96,24 @@ function policyRows() {
   if (!ssdState.policy.length) return `<div class="sub">読んでいます…</div>`;
   const inst = ssdState.policy.filter((p) => p.installed);
   const others = ssdState.policy.filter((p) => !p.installed);
-  const settable = inst.filter((p) => p.state !== "none" && p.state !== "small");
-  return `${inst.length ? `<div class="row-btns"><button class="primary" data-pol-all="1" ${settable.length ? "" : "disabled"}>入っているブラウザーを全部小さくする（${settable.length} 個）</button></div>` : ""}
+  const usable = inst.filter((p) => p.state !== "none");
+  const onList = usable.filter((p) => p.state === "small");
+  const toOn = usable.filter((p) => p.state !== "small");
+  const toOff = usable.filter((p) => p.state !== "default");
+  let modeWord = "オフ（どのブラウザーもふつうのキャッシュ）";
+  if (usable.length && onList.length === usable.length) modeWord = "オン（全部のブラウザーでキャッシュを小さくしている）";
+  else if (onList.length) modeWord = `一部オン（${onList.length} / ${usable.length} 個）`;
+  const master = usable.length
+    ? `<div class="pol pol-master">
+        <div><b>SSD 節約モード（まとめて）</b>：<span class="state">${esc(modeWord)}</span></div>
+        <div class="row-btns">
+          <button class="primary" data-pol-all="1" ${toOn.length ? "" : "disabled"}>全部オンにする（${toOn.length} 個）</button>
+          <button data-pol-all="0" ${toOff.length ? "" : "disabled"}>全部オフにする（${toOff.length} 個・元に戻す）</button>
+        </div>
+        <div class="sub"><b>注意：</b>オンにすると、1 MB を超えるファイルをキャッシュに保存しなくなります。生配信の書き込みは減りますが、<b>動画を1本の大きなファイルとして少しずつ読むサイトでは、途中（半分くらいなど）から先にシークできなくなることがあります</b>（実際に起きました）。困ったら、そのブラウザーをオフにして開き直してください。 ブラウザーごとに分けたいときは、下でそれぞれオン・オフできます。</div>
+      </div>`
+    : "";
+  return `${master}
     ${inst.map(browserRow).join("") || `<div class="sub">対応しているブラウザーが見つかりませんでした。</div>`}
     ${others.length ? `<details><summary>ほかに対応しているブラウザー（この PC には入っていない）${others.length} 個</summary><p class="sub">${others.map((p) => esc(p.name)).join("・")}</p></details>` : ""}`;
 }
@@ -127,10 +158,11 @@ function renderSsd() {
   <section class="scard">
     <h3><span class="mic-wrap big">${iconSvg("other", 32)}</span>書き込みが多くなる、よくある原因</h3>
     <dl class="skv">
-      <dt>ブラウザーで生配信</dt><dd>映像の切れ端を全部保存します。見ている間、1時間に約 2.8 GB（下の例で測った値）。上の「キャッシュを小さくする」で止められます。</dd>
+      <dt>ブラウザーで生配信</dt><dd>映像の切れ端を全部保存します。見ている間、1時間に約 2.8 GB（下の例で測った値）。上の「キャッシュを小さくする」で止められます。ただし、オンにすると動画を1本の大きなファイルとして読むサイトでは、途中から先にシークできなくなることがあります（下の「困ったとき」）。</dd>
       <dt>記録する拡張機能</dt><dd>見たサイトや時間を記録し続ける拡張機能（例：StayFree）は、記録のデータを書き続けます。使っていなければ消すのが一番です。</dd>
       <dt>ゲームの入れ直し・更新</dt><dd>1回で数十 GB 書くことがあります。ゲームの置き場を、もう1つの SSD や HDD にすると分けられます。</dd>
       <dt>録画・動画の編集</dt><dd>1時間で数 GB〜数十 GB。保存先を別のドライブにすると分けられます。</dd>
+      <dt>困ったとき（シークできない）</dt><dd>SSD 節約モードをオンにしてから、一部の動画サイトで半分くらいから先にシークできなくなることがありました。大きな動画ファイルの読んだ所をキャッシュに保存できないためです。そのサイトをよく使うブラウザーだけオフにして、開き直してください（オン・オフはブラウザーごとに選べます）。</dd>
       <dt>ドライバーの不具合</dt><dd>2026年11月に、AMD の Radeon のドライバー（26.10 系の <code>atieclxx.exe</code>）と NVIDIA のドライバー（621.14・621.24 の <code>NVDisplay.Container.exe</code>）で、何もしていなくても書き込み続ける不具合が報告されました。AMD は 26.11.1 で直っています。ドライバーは最新にしておくと安心です。</dd>
     </dl>
   </section>
@@ -200,20 +232,27 @@ setInterval(() => {
 
 /** ブラウザーを閉じて、タブごと開き直す。ask=true なら先に聞く */
 async function restartBrowsers(ids, ask = false) {
-  const names = ids.map((id) => ssdState.policy.find((p) => p.id === id)?.name || id);
+  const names = ids.map(
+    (id) => ssdState.policy.find((p) => p.id === id)?.name || id,
+  );
   const q = `${names.join("・")} を今すぐ開き直しますか？\n\nブラウザーをいったん終わらせて開き直します。開いていたタブは戻らないことがあります（ブラウザーの「履歴」→「最近閉じたタブ」から開き直せます）。入力の途中の文字（フォームやメールの下書きなど）は消えます。タブを残したいときは、ブラウザーのアドレス欄に restart の文字（例：chrome://restart）を入れて、自分で開き直してください。`;
   if (!confirm(ask ? `設定を変えました。${q}` : q)) return;
   const msg = document.getElementById("ssdPolMsg");
   const done = [];
   for (const id of ids) {
-    setMsg(msg, `${ssdState.policy.find((p) => p.id === id)?.name || id} を開き直しています…`);
+    setMsg(
+      msg,
+      `${ssdState.policy.find((p) => p.id === id)?.name || id} を開き直しています…`,
+    );
     try {
       done.push(await invoke("restart_browser", { id }));
     } catch (err) {
       done.push(String(err));
     }
   }
-  ssdState.policy = await invoke("get_cache_policy").catch(() => ssdState.policy);
+  ssdState.policy = await invoke("get_cache_policy").catch(
+    () => ssdState.policy,
+  );
   const box = document.getElementById("ssdPol");
   if (box) box.innerHTML = policyRows();
   setMsg(document.getElementById("ssdPolMsg"), done.join(" / "), "good");
@@ -237,10 +276,19 @@ document.getElementById("ssd").addEventListener("click", async (e) => {
   if (!all && !b) return;
   const msg = document.getElementById("ssdPolMsg");
   setMsg(msg, "書いています…");
+  // まとめてのスイッチ: data-pol-all="1" で全部オン (小さくする)、"0" で全部オフ (元に戻す)
+  const allOn = all ? all.dataset.polAll === "1" : false;
   const ids = all
-    ? ssdState.policy.filter((p) => p.installed && p.state !== "none" && p.state !== "small").map((p) => p.id)
+    ? ssdState.policy
+        .filter(
+          (p) =>
+            p.installed &&
+            p.state !== "none" &&
+            (allOn ? p.state !== "small" : p.state !== "default"),
+        )
+        .map((p) => p.id)
     : [b.dataset.pol];
-  const small = all ? true : b.dataset.small === "1";
+  const small = all ? allOn : b.dataset.small === "1";
   const errors = [];
   for (const id of ids) {
     try {
@@ -249,11 +297,23 @@ document.getElementById("ssd").addEventListener("click", async (e) => {
       errors.push(String(err));
     }
   }
-  if (errors.length) ssdState.policy = await invoke("get_cache_policy").catch(() => ssdState.policy);
+  if (errors.length)
+    ssdState.policy = await invoke("get_cache_policy").catch(
+      () => ssdState.policy,
+    );
   document.getElementById("ssdPol").innerHTML = policyRows();
   const m2 = document.getElementById("ssdPolMsg");
   if (errors.length) setMsg(m2, errors.join(" / "), "err");
-  else setMsg(m2, small ? "小さくしました。それぞれのブラウザーを開き直すと効きます" : "元に戻しました。ブラウザーを開き直すと効きます", "good");
-});
-  const running = ssdState.policy.filter((p) => ids.includes(p.id) && p.running).map((p) => p.id);
+  else
+    setMsg(
+      m2,
+      small
+        ? "小さくしました。それぞれのブラウザーを開き直すと効きます"
+        : "元に戻しました。ブラウザーを開き直すと効きます",
+      "good",
+    );
+  const running = ssdState.policy
+    .filter((p) => ids.includes(p.id) && p.running)
+    .map((p) => p.id);
   if (!errors.length && running.length) await restartBrowsers(running, true);
+});
