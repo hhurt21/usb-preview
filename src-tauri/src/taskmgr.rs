@@ -51,6 +51,8 @@ pub struct Proc {
     pub gpu: f64,
     pub gpu_engine: String,
     pub gpu_memory: u64,
+    /// 全部のスレッドが止められている (一時停止中)
+    pub suspended: bool,
 }
 
 #[derive(Clone)]
@@ -196,6 +198,13 @@ pub fn list() -> Result<Vec<Proc>, String> {
         let read: u64 = rd(e, 232);
         let write: u64 = rd(e, 240);
         let pid = pid as u32;
+        // 後ろに並ぶスレッドの情報 (1 つ 80 バイト) を見て、全部が「止められて待っている」なら一時停止中
+        let suspended = pid > 4
+            && threads > 0
+            && (0..threads as usize).all(|i| {
+                let t = 256 + i * 80;
+                t + 80 <= e.len() && rd::<u32>(e, t + 68) == 5 && rd::<u32>(e, t + 72) == 5
+            });
 
         let name = if pid == 0 {
             "System Idle Process".to_string()
@@ -253,6 +262,7 @@ pub fn list() -> Result<Vec<Proc>, String> {
             handles,
             session,
             start_ms: filetime_to_ms(create),
+            suspended,
             ..Default::default()
         });
         if next == 0 {
@@ -275,6 +285,8 @@ pub struct ProcDetail {
     pub description: String,
     pub company: String,
     pub version: String,
+    /// 優先度 (idle / below / normal / above / high / realtime)
+    pub priority: String,
 }
 
 fn command_line(pid: u32) -> String {
@@ -305,6 +317,7 @@ pub fn detail(pid: u32) -> ProcDetail {
         description: file_description(&path),
         company: file_version_string(&path, "CompanyName"),
         version: file_version_string(&path, "FileVersion"),
+        priority: get_priority(pid),
         path,
     }
 }
@@ -328,6 +341,83 @@ pub fn kill(pid: u32, name: &str) -> Result<(), String> {
         let r = TerminateProcess(h, 1);
         let _ = CloseHandle(h);
         r.map_err(|e| format!("終わらせられませんでした: {e}"))
+    }
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtSuspendProcess(h: HANDLE) -> i32;
+    fn NtResumeProcess(h: HANDLE) -> i32;
+}
+
+fn guard(pid: u32, name: &str) -> Result<(), String> {
+    if pid <= 4 || pid == std::process::id() {
+        return Err("このプロセスは変えられません".into());
+    }
+    if PROTECTED.contains(&name.to_ascii_lowercase().as_str()) {
+        return Err(format!("{name} は Windows の動きに必要なので、変えられないようにしています"));
+    }
+    Ok(())
+}
+
+/// 一時停止 (suspend=true) / 再開。止めている間、そのアプリは何もしなくなる
+pub fn suspend(pid: u32, name: &str, suspend: bool) -> Result<(), String> {
+    guard(pid, name)?;
+    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+    unsafe {
+        let h = OpenProcess(windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS(PROCESS_SUSPEND_RESUME), false, pid)
+            .map_err(|_| "権限がありません（管理者で開くとできることがあります）".to_string())?;
+        let st = if suspend { NtSuspendProcess(h) } else { NtResumeProcess(h) };
+        let _ = CloseHandle(h);
+        if st < 0 {
+            Err(format!("できませんでした ({st:#x})"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// 優先度: idle / below / normal / above / high (「リアルタイム」は PC が固まることがあるので選べない)
+pub fn set_priority(pid: u32, name: &str, level: &str) -> Result<(), String> {
+    use windows::Win32::System::Threading::{
+        SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS,
+        IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, PROCESS_SET_INFORMATION,
+    };
+    guard(pid, name)?;
+    let class = match level {
+        "idle" => IDLE_PRIORITY_CLASS,
+        "below" => BELOW_NORMAL_PRIORITY_CLASS,
+        "normal" => NORMAL_PRIORITY_CLASS,
+        "above" => ABOVE_NORMAL_PRIORITY_CLASS,
+        "high" => HIGH_PRIORITY_CLASS,
+        _ => return Err("知らない優先度です".into()),
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_SET_INFORMATION, false, pid)
+            .map_err(|_| "権限がありません（管理者で開くとできることがあります）".to_string())?;
+        let r = SetPriorityClass(h, class);
+        let _ = CloseHandle(h);
+        r.map_err(|e| format!("変えられませんでした: {e}"))
+    }
+}
+
+/// 今の優先度 (idle / below / normal / above / high / realtime)。読めなければ空
+pub fn get_priority(pid: u32) -> String {
+    use windows::Win32::System::Threading::GetPriorityClass;
+    unsafe {
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+        let c = GetPriorityClass(h);
+        let _ = CloseHandle(h);
+        match c {
+            0x40 => "idle",
+            0x4000 => "below",
+            0x20 => "normal",
+            0x8000 => "above",
+            0x80 => "high",
+            0x100 => "realtime",
+            _ => "",
+        }
+        .to_string()
     }
 }
 

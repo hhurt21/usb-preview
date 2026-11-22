@@ -204,6 +204,65 @@ async fn set_global_suspend(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || power::set_global(on)).await.map_err(|e| e.to_string())?
 }
 
+/// 窓を作る。only_tm=true ならタスク マネージャーだけの画面 (画面の JavaScript に印を渡す)
+fn build_window(app: &tauri::AppHandle, label: &str, title: &str, only_tm: bool, visible: bool) -> tauri::Result<tauri::WebviewWindow> {
+    // 試験用のビルドだけ、外から画面を操作する口 9333 番を開く (2 つ目の窓は同じ WebView2 を使うので要らない)
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    if cfg!(debug_assertions) {
+        args.push_str(" --remote-debugging-port=9333");
+    }
+    // 画面の部品 (WebView2) の作業フォルダーは、普通・管理者・試験用で分ける。
+    // 同じフォルダーを権限や設定の違う窓が同時に使うと、後から開いた方が開けない
+    // (「管理者で開き直す」で前の窓の部品がまだ残っているときなど)。
+    let mut folder = String::from("webview");
+    if is_admin() {
+        folder.push_str("-admin");
+    }
+    if cfg!(debug_assertions) {
+        folder.push_str("-debug");
+    }
+    let data_dir = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("usb-watch")
+        .join(folder);
+    let (w, h, minw, minh) = if only_tm { (1040.0, 720.0, 520.0, 360.0) } else { (1180.0, 800.0, 760.0, 520.0) };
+    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(w, h)
+        .min_inner_size(minw, minh)
+        .visible(visible)
+        .additional_browser_args(&args)
+        .data_directory(data_dir)
+        .initialization_script(if only_tm { "window.__USBWATCH_MODE = 'taskmgr';" } else { "" })
+        .build()
+}
+
+/// タスク マネージャーだけの窓を開く (もう開いていれば前に出す)
+#[tauri::command]
+// Windows では、窓を作るコマンドは async にしないと画面の部品が読み込まれない (Tauri の決まり)
+async fn open_taskmgr_window(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window("taskmgr") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let title = if is_admin() { "タスクマネージャー - USB 見張り（管理者）" } else { "タスクマネージャー - USB 見張り" };
+    build_window(&app, "taskmgr", title, true, true).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn suspend_process(pid: u32, name: String, suspend: bool) -> Result<(), String> {
+    taskmgr::suspend(pid, &name, suspend)
+}
+
+#[tauri::command]
+fn set_process_priority(pid: u32, name: String, level: String) -> Result<(), String> {
+    taskmgr::set_priority(pid, &name, &level)
+}
+
 fn show_error(msg: &str) {
     use windows::core::{w, PCWSTR};
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
@@ -507,11 +566,15 @@ fn take_single_instance() -> bool {
 }
 
 /// すでに開いている窓を前に出す。見つからなければ false。
-fn focus_existing() -> bool {
+fn focus_existing(prefer_tm: bool) -> bool {
     use windows::core::w;
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW};
     unsafe {
-        for title in [w!("USB 見張り"), w!("USB 見張り（管理者）")] {
+        let main = [w!("USB 見張り"), w!("USB 見張り（管理者）")];
+        let tm = [w!("タスクマネージャー - USB 見張り"), w!("タスクマネージャー - USB 見張り（管理者）")];
+        // --taskmgr で開こうとしたときは、タスク マネージャーの窓を先に探す
+        let order: Vec<_> = if prefer_tm { tm.iter().chain(main.iter()).collect() } else { main.iter().chain(tm.iter()).collect() };
+        for &title in order {
             if let Ok(h) = FindWindowW(None, title) {
                 if !h.is_invalid() {
                     let _ = ShowWindow(h, SW_SHOW);
@@ -540,7 +603,7 @@ fn main() {
         }
     }
     if !got {
-        if !focus_existing() {
+        if !focus_existing(std::env::args().any(|a| a == "--taskmgr")) {
             show_error("USB 見張りはもう開いています。");
         }
         return;
@@ -552,36 +615,16 @@ fn main() {
         .setup(move |app| {
             watch::start(app.handle().clone(), shared.clone());
             ram::start_auto_worker(app.handle().clone());
-            let title = if is_admin() { "USB 見張り（管理者）" } else { "USB 見張り" };
-            // 窓はここで作る (試験用のビルドだけ、外から画面を操作する口 9333 番を開くため)
-            let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
-            if cfg!(debug_assertions) {
-                args.push_str(" --remote-debugging-port=9333");
-            }
-            // 画面の部品 (WebView2) の作業フォルダーは、普通・管理者・試験用で分ける。
-            // 同じフォルダーを権限や設定の違う窓が同時に使うと、後から開いた方が開けない
-            // (「管理者で開き直す」で前の窓の部品がまだ残っているときなど)。
-            let mut folder = String::from("webview");
-            if is_admin() {
-                folder.push_str("-admin");
-            }
-            if cfg!(debug_assertions) {
-                folder.push_str("-debug");
-            }
-            let data_dir = std::env::var_os("LOCALAPPDATA")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join("usb-watch")
-                .join(folder);
+            let only_tm = std::env::args().any(|a| a == "--taskmgr");
+            let title = match (only_tm, is_admin()) {
+                (true, true) => "タスクマネージャー - USB 見張り（管理者）",
+                (true, false) => "タスクマネージャー - USB 見張り",
+                (false, true) => "USB 見張り（管理者）",
+                (false, false) => "USB 見張り",
+            };
             let start_minimized = std::env::args().any(|a| a == "--minimized");
-            let built = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
-                .title(title)
-                .inner_size(1180.0, 800.0)
-                .min_inner_size(760.0, 520.0)
-                .visible(!start_minimized)
-                .additional_browser_args(&args)
-                .data_directory(data_dir)
-                .build();
+            // --taskmgr で起動したら、タスク マネージャーだけの画面にする
+            let built = build_window(app.handle(), "main", title, only_tm, !start_minimized);
             if let Err(e) = built {
                 show_error(&format!(
                     "画面を開けませんでした。\n\nUSB 見張りがもう開いていないか確かめて、閉じてからもう一度開いてください。\n\n詳しい理由: {e}"
@@ -642,7 +685,8 @@ fn main() {
         })
         .on_window_event(|w, ev| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
-                if store::load_settings().minimize_to_tray {
+                // タスク マネージャーだけの別の窓は、ふつうに閉じる
+                if w.label() == "main" && store::load_settings().minimize_to_tray {
                     api.prevent_close();
                     let _ = w.hide();
                 }
@@ -680,6 +724,9 @@ fn main() {
             kill_process,
             open_process_location,
             get_hw_sensors,
+            open_taskmgr_window,
+            suspend_process,
+            set_process_priority,
             get_usb_ports,
             get_proc_io_rates,
             reset_proc_io_totals,
