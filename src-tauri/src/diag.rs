@@ -4,6 +4,8 @@
 //! - USB 見張り自身の自動起動 (HKCU\...\Run)
 //! - Windows トースト通知
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
 use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
@@ -159,7 +161,7 @@ pub fn get_startup_apps(is_admin: bool) -> Vec<StartupApp> {
             }
         }
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.ssort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "usb-watch"
-version = "0.6.0"
+version = "0.7.0"
 description = "USB 機器の一覧・見張り・有効/無効の切り替え"
 edition = "2021"
 
@@ -39,7 +39,8 @@ windows = { version = "0.58", features = [
 ] }
 
 [profile.release]
-opt-level = 3
+# 2026-12-13：大きさ優先（重い計算はしないツールなので速さはほぼ同じ）。3 → "s"
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true

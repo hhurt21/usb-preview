@@ -1,6 +1,8 @@
 //! 今のディスクへの書き込みの速さ (Windows のパフォーマンス カウンター。タスク マネージャーと同じ値)。
 //! 速さは「前に読んだときからの差」で出るので、1 回目は 0 になる。画面から 2 秒ごとに呼ぶ。
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -96,7 +98,7 @@ pub fn rates() -> Result<Vec<DiskRate>, String> {
                 name,
             })
             .collect();
-        out.sort_by(|a, b| a.name.cmp(&b.name));
+        out.ssort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
     }
 }
@@ -211,7 +213,7 @@ pub fn proc_io_rates() -> Result<Vec<ProcIoRate>, String> {
             })
         })
         .collect();
-    out.sort_by(|a, b| {
+    out.ssort_by(|a, b| {
         b.write_bytes_per_sec
             .partial_cmp(&a.write_bytes_per_sec)
             .unwrap_or(std::cmp::Ordering::Equal)

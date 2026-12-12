@@ -1,0 +1,1884 @@
+/* ==========================================================================
+   USB 見張り — テーマ・配色・レイアウト・Windows 10 風タスクマネージャー CSS
+   OS スタイル: win11 / win10 / win8 / win7 / macos
+   カラーパレット: vivid-blue / aurora / emerald / sunset / sakura / cyber
+   明暗モード: light / dark (auto は JS で OS 設定を解決して light/dark を設定)
+   レイアウト: top / sidebar / compact
+   ========================================================================== */
+
+:root {
+  /* ベース変数（ライト既定） */
+  --bg: #eff4fb;
+  --bg-grad: radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.12), transparent 46%),
+    radial-gradient(circle at 88% 8%, rgba(14, 165, 233, 0.1), transparent 42%),
+    #eff4fb;
+  --panel: #ffffff;
+  --panel-alt: #f5f8fd;
+  --header-bg: rgba(255, 255, 255, 0.88);
+  --header-text: #111827;
+  --header-muted: #4b5563;
+  --text: #111827;
+  --muted: #526075;
+  --line: #d4deec;
+  --line-strong: #b6c6dd;
+  --hover: #eaf2ff;
+
+  /* アクセント（パレットで上書き） */
+  --accent: #0078d4;
+  --accent-2: #00a2ed;
+  --accent-dark: #005a9e;
+  --accent-soft: #e0f2fe;
+  --accent-glow: rgba(0, 120, 212, 0.25);
+  --accent-text: #ffffff;
+
+  /* ステータス色（鮮やか） */
+  --ok: #15803d;
+  --ok-bg: #dcfce7;
+  --bad: #dc2626;
+  --bad-bg: #fee2e2;
+  --off: #d97706;
+  --off-bg: #fef3c7;
+  --gone: #475569;
+  --gone-bg: #e2e8f0;
+  --new: #16a34a;
+  --new-bg: #dcfce7;
+
+  /* 全体図用 */
+  --ic-fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  --card-screen: var(--accent);
+  --card-line: color-mix(in srgb, var(--accent) 45%, var(--line));
+  --bezel: #1e293b;
+  --screen-a: #dbeafe;
+  --screen-b: #93c5fd;
+  --screen-text: #0f294a;
+
+  /* シェイプ＆シャドウ（OS スタイルで上書き） */
+  --radius: 10px;
+  --radius-sm: 7px;
+  --radius-pill: 999px;
+  --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.16);
+  --btn-bg: #ffffff;
+  --btn-border: var(--line-strong);
+
+  /* タスクマネージャー専用カラー（Win10 準拠の鮮やかな色分け） */
+  --tm-cpu: #117dbb;
+  --tm-cpu-fill: rgba(17, 125, 187, 0.18);
+  --tm-mem: #8b12ae;
+  --tm-mem-fill: rgba(139, 18, 174, 0.18);
+  --tm-disk: #16a34a;
+  --tm-disk-fill: rgba(22, 163, 74, 0.18);
+  --tm-net: #d97706;
+  --tm-net-fill: rgba(217, 119, 6, 0.18);
+  --tm-gpu: #0891b2;
+  --tm-gpu-fill: rgba(8, 145, 178, 0.18);
+  --tm-temp: #dc2626;
+  --tm-temp-fill: rgba(220, 38, 38, 0.18);
+  --tm-grid: rgba(100, 116, 139, 0.22);
+  --tm-graph-bg: #ffffff;
+  --tm-heat-1: #fff7cc;
+  --tm-heat-2: #ffe08a;
+  --tm-heat-3: #ffad5c;
+  --tm-heat-4: #ff6b4a;
+  --tm-sel-bg: color-mix(in srgb, var(--accent) 18%, var(--panel));
+}
+
+/* ==================== ダークモード共通 ==================== */
+:root[data-mode="dark"] {
+  --bg: #0f141e;
+  --bg-grad: radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 46%),
+    radial-gradient(circle at 88% 8%, rgba(139, 92, 246, 0.12), transparent 42%),
+    #0f141e;
+  --panel: #18202e;
+  --panel-alt: #131a26;
+  --header-bg: rgba(20, 27, 40, 0.9);
+  --header-text: #f1f5f9;
+  --header-muted: #94a3b8;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --line: #2b374d;
+  --line-strong: #3d4e6b;
+  --hover: #222e43;
+
+  --ok: #4ade80;
+  --ok-bg: rgba(34, 197, 94, 0.18);
+  --bad: #f87171;
+  --bad-bg: rgba(239, 68, 68, 0.2);
+  --off: #fbbf24;
+  --off-bg: rgba(245, 158, 11, 0.2);
+  --gone: #cbd5e1;
+  --gone-bg: rgba(148, 163, 184, 0.16);
+  --new: #4ade80;
+  --new-bg: rgba(34, 197, 94, 0.2);
+
+  --bezel: #070a10;
+  --screen-a: #1d4ed8;
+  --screen-b: #0f172a;
+  --screen-text: #e0f2fe;
+
+  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --btn-bg: #1e293b;
+  --btn-border: #3d4e6b;
+
+  --tm-cpu: #38bdf8;
+  --tm-cpu-fill: rgba(56, 189, 248, 0.22);
+  --tm-mem: #c084fc;
+  --tm-mem-fill: rgba(192, 132, 252, 0.22);
+  --tm-disk: #4ade80;
+  --tm-disk-fill: rgba(74, 222, 128, 0.22);
+  --tm-net: #fb923c;
+  --tm-net-fill: rgba(251, 146, 60, 0.22);
+  --tm-gpu: #22d3ee;
+  --tm-gpu-fill: rgba(34, 211, 238, 0.22);
+  --tm-temp: #f87171;
+  --tm-temp-fill: rgba(248, 113, 113, 0.22);
+  --tm-grid: rgba(148, 163, 184, 0.18);
+  --tm-graph-bg: #0c121c;
+  --tm-heat-1: rgba(250, 204, 21, 0.16);
+  --tm-heat-2: rgba(251, 146, 60, 0.26);
+  --tm-heat-3: rgba(249, 115, 22, 0.42);
+  --tm-heat-4: rgba(239, 68, 68, 0.56);
+  --tm-sel-bg: color-mix(in srgb, var(--accent) 28%, var(--panel));
+}
+
+/* ==================== 鮮やかなカラーパレット (6種) ==================== */
+:root[data-palette="vivid-blue"] {
+  --accent: #0078d4;
+  --accent-2: #00a2ed;
+  --accent-dark: #005a9e;
+  --accent-soft: #dff1ff;
+  --accent-glow: rgba(0, 120, 212, 0.3);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="vivid-blue"] {
+  --accent: #38bdf8;
+  --accent-2: #60a5fa;
+  --accent-dark: #0284c7;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --accent-glow: rgba(56, 189, 248, 0.35);
+  --accent-text: #081220;
+}
+
+:root[data-palette="aurora"] {
+  --accent: #6366f1;
+  --accent-2: #a855f7;
+  --accent-dark: #4338ca;
+  --accent-soft: #ede9fe;
+  --accent-glow: rgba(99, 102, 241, 0.3);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="aurora"] {
+  --accent: #818cf8;
+  --accent-2: #c084fc;
+  --accent-dark: #4f46e5;
+  --accent-soft: rgba(129, 140, 248, 0.2);
+  --accent-glow: rgba(129, 140, 248, 0.35);
+  --accent-text: #0d1024;
+}
+
+:root[data-palette="emerald"] {
+  --accent: #059669;
+  --accent-2: #14b8a6;
+  --accent-dark: #047857;
+  --accent-soft: #d1fae5;
+  --accent-glow: rgba(5, 150, 105, 0.3);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="emerald"] {
+  --accent: #34d399;
+  --accent-2: #2dd4bf;
+  --accent-dark: #059669;
+  --accent-soft: rgba(52, 211, 153, 0.18);
+  --accent-glow: rgba(52, 211, 153, 0.34);
+  --accent-text: #062118;
+}
+
+:root[data-palette="sunset"] {
+  --accent: #ea580c;
+  --accent-2: #f59e0b;
+  --accent-dark: #c2410c;
+  --accent-soft: #ffedd5;
+  --accent-glow: rgba(234, 88, 12, 0.3);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="sunset"] {
+  --accent: #fb923c;
+  --accent-2: #fbbf24;
+  --accent-dark: #ea580c;
+  --accent-soft: rgba(251, 146, 60, 0.2);
+  --accent-glow: rgba(251, 146, 60, 0.34);
+  --accent-text: #221104;
+}
+
+:root[data-palette="sakura"] {
+  --accent: #db2777;
+  --accent-2: #f43f5e;
+  --accent-dark: #be185d;
+  --accent-soft: #fce7f3;
+  --accent-glow: rgba(219, 39, 119, 0.3);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="sakura"] {
+  --accent: #f472b6;
+  --accent-2: #fb7185;
+  --accent-dark: #db2777;
+  --accent-soft: rgba(244, 114, 182, 0.2);
+  --accent-glow: rgba(244, 114, 182, 0.35);
+  --accent-text: #260717;
+}
+
+:root[data-palette="cyber"] {
+  --accent: #0891b2;
+  --accent-2: #06b6d4;
+  --accent-dark: #0e7490;
+  --accent-soft: #cffafe;
+  --accent-glow: rgba(6, 182, 212, 0.35);
+  --accent-text: #ffffff;
+}
+:root[data-mode="dark"][data-palette="cyber"] {
+  --accent: #22d3ee;
+  --accent-2: #e879f9;
+  --accent-dark: #0891b2;
+  --accent-soft: rgba(34, 211, 238, 0.2);
+  --accent-glow: rgba(34, 211, 238, 0.42);
+  --accent-text: #041920;
+}
+
+/* ==================== 共通ベース改修 ==================== */
+html {
+  color-scheme: light;
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg-grad);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* スクロールバー美化 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ヘッダー（常時 blur をやめて GPU・RAM 消費を削減） */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 10px 16px;
+  background: var(--panel);
+  color: var(--header-text);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.brand-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mac-dots {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-right: 2px;
+}
+.mac-dots i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.mac-dots .d-r { background: #ff5f56; }
+.mac-dots .d-y { background: #ffbd2e; }
+.mac-dots .d-g { background: #27c93f; }
+
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-text);
+  font-weight: 800;
+  font-size: 14px;
+  box-shadow: 0 2px 8px var(--accent-glow);
+  flex: none;
+}
+
+header h1 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.admin-note {
+  flex: 1;
+  min-width: 220px;
+  font-size: 13px;
+  color: var(--header-muted);
+}
+
+/* ヘッダー右のクイックテーマバー */
+.theme-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel) 65%, transparent);
+  border: 1px solid var(--line);
+}
+
+.theme-bar select {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  min-height: 28px;
+}
+
+.pal-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px;
+}
+.pal-dot {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--dot-c);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.pal-dot:hover {
+  transform: scale(1.16);
+  border-color: var(--text);
+}
+.pal-dot[aria-pressed="true"] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--dot-c);
+  transform: scale(1.1);
+}
+
+.theme-icon-btn {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+/* RAM チップ */
+#ramHeader {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+#ramHeaderPct {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 汎用フォーム・ボタン・カード */
+button {
+  font-size: 13.5px;
+  padding: 6px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--text);
+  min-height: 34px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button.primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-text);
+  border-color: var(--accent-dark);
+  font-weight: 700;
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+button.primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  border-color: var(--accent);
+}
+button.danger {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+  background: color-mix(in srgb, var(--bad-bg) 45%, var(--panel));
+  font-weight: 600;
+}
+button.danger:hover:not(:disabled) {
+  background: var(--bad);
+  color: #ffffff;
+  border-color: var(--bad);
+}
+
+select,
+input[type="text"] {
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+}
+select:focus-visible,
+input[type="text"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.card,
+.scard,
+.mcard,
+.tablewrap,
+.hist-stats {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.idbox {
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 50%, var(--panel)), var(--panel));
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: var(--shadow-card);
+}
+
+/* タブバー */
+.app-shell {
+  display: block;
+}
+.tabs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 5px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.tabs button[role="tab"] {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 7px 14px;
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  position: relative;
+}
+.tabs button[role="tab"]:hover {
+  color: var(--text);
+  background: var(--hover);
+  border-color: transparent;
+}
+.tabs button[aria-selected="true"] {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-text);
+  border-color: transparent;
+  font-weight: 700;
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+
+/* テーブル強化 */
+.tablewrap th {
+  background: var(--panel-alt);
+  color: var(--muted);
+  border-bottom: 2px solid var(--line);
+}
+tr.row:hover td {
+  background: var(--hover);
+}
+
+/* ==================== レイアウトモード (top / sidebar / compact) ==================== */
+:root[data-layout="sidebar"] body:not(.tm-only) .app-shell {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+:root[data-layout="sidebar"] body:not(.tm-only) .main-nav {
+  position: sticky;
+  top: 66px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  padding: 8px;
+  gap: 4px;
+  margin-bottom: 0;
+}
+:root[data-layout="sidebar"] body:not(.tm-only) .main-nav button[role="tab"] {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 9px 12px;
+}
+@media (max-width: 820px) {
+  :root[data-layout="sidebar"] body:not(.tm-only) .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-layout="sidebar"] body:not(.tm-only) .main-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  :root[data-layout="sidebar"] body:not(.tm-only) .main-nav button[role="tab"] {
+    width: auto;
+  }
+}
+
+:root[data-layout="compact"] body {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+:root[data-layout="compact"] main {
+  padding: 8px 12px 28px;
+}
+:root[data-layout="compact"] .card,
+:root[data-layout="compact"] .scard,
+:root[data-layout="compact"] .mcard {
+  padding: 10px 12px;
+}
+:root[data-layout="compact"] th,
+:root[data-layout="compact"] td {
+  padding: 5px 8px;
+}
+:root[data-layout="compact"] button {
+  min-height: 30px;
+  padding: 4px 10px;
+}
+
+/* ==================== OS スタイル (5種) ==================== */
+
+/* --- 1. Windows 11 (Mica / Fluent 2) --- */
+:root[data-os="win11"] {
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+:root[data-os="win11"] .tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* --- 2. Windows 10 (Fluent Sharp) --- */
+:root[data-os="win10"] {
+  --radius: 3px;
+  --radius-sm: 2px;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --bg-grad: #f0f3f7;
+}
+:root[data-os="win10"][data-mode="dark"] {
+  --bg-grad: #121212;
+  --panel: #1f1f1f;
+  --panel-alt: #181818;
+  --header-bg: #171717;
+  --line: #333333;
+  --line-strong: #4a4a4a;
+  --hover: #2a2a2a;
+}
+:root[data-os="win10"] header {
+  border-top: 3px solid var(--accent);
+  border-bottom: 1px solid var(--line-strong);
+  box-shadow: none;
+}
+:root[data-os="win10"] .tabs {
+  background: var(--panel);
+  padding: 0 6px;
+  gap: 2px;
+  border-bottom: 2px solid var(--line);
+}
+:root[data-os="win10"] .tabs button[role="tab"] {
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  padding: 9px 14px;
+}
+:root[data-os="win10"] .tabs button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  box-shadow: none;
+}
+:root[data-os="win10"] button.primary {
+  background: var(--accent);
+  box-shadow: none;
+}
+:root[data-os="win10"] .scard,
+:root[data-os="win10"] .card {
+  border-top: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+/* --- 3. Windows 8 (Metro / Modern UI) --- */
+:root[data-os="win8"] {
+  --radius: 0px;
+  --radius-sm: 0px;
+  --radius-pill: 0px;
+  --shadow-card: none;
+  --shadow-pop: 0 6px 0 rgba(0, 0, 0, 0.2);
+  --bg-grad: #eaeff5;
+}
+:root[data-os="win8"][data-mode="dark"] {
+  --bg-grad: #111318;
+  --panel: #1b1f27;
+  --panel-alt: #161920;
+  --line: #313846;
+  --line-strong: #4b5568;
+}
+:root[data-os="win8"] header {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-bottom: 4px solid var(--accent-dark);
+  box-shadow: none;
+}
+:root[data-os="win8"] header .admin-note,
+:root[data-os="win8"] header .sub {
+  color: color-mix(in srgb, var(--accent-text) 85%, transparent);
+}
+:root[data-os="win8"] header #ramHeader {
+  background: rgba(0, 0, 0, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+:root[data-os="win8"] header #ramHeaderPct {
+  color: var(--accent-text);
+}
+:root[data-os="win8"] header .theme-bar {
+  background: rgba(0, 0, 0, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+:root[data-os="win8"] header button.primary {
+  background: #ffffff;
+  color: var(--accent-dark);
+  border-color: #ffffff;
+}
+:root[data-os="win8"] header button.primary:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: var(--accent-dark);
+}
+:root[data-os="win8"] .brand-badge {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+}
+:root[data-os="win8"] .tabs {
+  background: transparent;
+  border: none;
+  padding: 0;
+  gap: 4px;
+}
+:root[data-os="win8"] .tabs button[role="tab"] {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  font-weight: 700;
+  text-transform: none;
+}
+:root[data-os="win8"] .tabs button[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent-dark);
+  box-shadow: none;
+}
+:root[data-os="win8"] .card,
+:root[data-os="win8"] .scard,
+:root[data-os="win8"] .mcard {
+  border-width: 2px;
+  border-left: 5px solid var(--accent);
+}
+:root[data-os="win8"] button.primary {
+  background: var(--accent);
+  box-shadow: none;
+  border-width: 2px;
+}
+
+/* --- 4. Windows 7 (Aero Glass) --- */
+:root[data-os="win7"] {
+  --radius: 8px;
+  --radius-sm: 5px;
+  --bg-grad: linear-gradient(180deg, #cfe5fa 0%, #e7f2fc 36%, #f2f7fc 100%);
+  --panel: rgba(255, 255, 255, 0.92);
+  --line: #9bbce0;
+  --line-strong: #6fa0d6;
+  --shadow-card: 0 2px 10px rgba(24, 90, 157, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+:root[data-os="win7"][data-mode="dark"] {
+  --bg-grad: linear-gradient(180deg, #0d2238 0%, #101b29 45%, #0c131d 100%);
+  --panel: rgba(22, 34, 52, 0.9);
+  --line: #2d4d73;
+  --line-strong: #4672a6;
+  --shadow-card: 0 3px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(147, 197, 253, 0.22);
+}
+:root[data-os="win7"] header {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-2) 72%, #ffffff) 0%,
+    color-mix(in srgb, var(--accent) 88%, #0c2b4d) 50%,
+    color-mix(in srgb, var(--accent-dark) 92%, #091e36) 51%,
+    color-mix(in srgb, var(--accent) 85%, #164e87) 100%
+  );
+  color: #ffffff;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-dark) 80%, #000);
+  box-shadow: 0 3px 14px rgba(0, 60, 130, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+:root[data-os="win7"] header h1 {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 10px rgba(255, 255, 255, 0.4);
+}
+:root[data-os="win7"] header .admin-note,
+:root[data-os="win7"] header #ramHeaderPct {
+  color: #f0f9ff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+:root[data-os="win7"] header .theme-bar,
+:root[data-os="win7"] header #ramHeader {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+:root[data-os="win7"] button {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f6fc 48%, #dde8f6 52%, #eaf2fb 100%);
+  border-color: #7ea3cc;
+  color: #0f2540;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+:root[data-os="win7"][data-mode="dark"] button {
+  background: linear-gradient(180deg, #334a66 0%, #24364d 48%, #19283b 52%, #22354c 100%);
+  border-color: #4d739e;
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+:root[data-os="win7"] button:hover:not(:disabled) {
+  box-shadow: 0 0 8px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  border-color: var(--accent);
+}
+:root[data-os="win7"] button.primary,
+:root[data-os="win7"] .tabs button[aria-selected="true"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-2) 60%, #ffffff) 0%,
+    var(--accent) 49%,
+    var(--accent-dark) 51%,
+    color-mix(in srgb, var(--accent) 90%, #ffffff) 100%
+  );
+  color: #ffffff;
+  border-color: var(--accent-dark);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 8px var(--accent-glow);
+}
+:root[data-os="win7"] .tabs {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(224, 238, 252, 0.85));
+  border-color: #93b7de;
+}
+:root[data-os="win7"][data-mode="dark"] .tabs {
+  background: linear-gradient(180deg, rgba(30, 48, 72, 0.9), rgba(20, 32, 50, 0.9));
+  border-color: #34567d;
+}
+
+/* --- 5. macOS (Aqua / Sonoma) --- */
+:root[data-os="macos"] {
+  --radius: 14px;
+  --radius-sm: 9px;
+  --bg-grad: radial-gradient(circle at 18% 0%, rgba(59, 130, 246, 0.14), transparent 45%),
+    radial-gradient(circle at 84% 12%, rgba(236, 72, 153, 0.11), transparent 42%),
+    #f3f4f8;
+  --shadow-card: 0 4px 18px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+:root[data-os="macos"][data-mode="dark"] {
+  --bg-grad: radial-gradient(circle at 18% 0%, rgba(59, 130, 246, 0.2), transparent 45%),
+    radial-gradient(circle at 84% 12%, rgba(168, 85, 247, 0.16), transparent 42%),
+    #14151c;
+  --panel: rgba(34, 36, 46, 0.88);
+  --panel-alt: rgba(26, 28, 36, 0.9);
+  --header-bg: rgba(32, 34, 44, 0.82);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.22);
+}
+:root[data-os="macos"] .mac-dots {
+  display: inline-flex;
+}
+:root[data-os="macos"] .brand-badge {
+  border-radius: 50%;
+}
+:root[data-os="macos"] header {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+:root[data-os="macos"] .tabs {
+  border-radius: 12px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--line) 42%, var(--panel));
+  border: 1px solid var(--line);
+}
+:root[data-os="macos"] .tabs button[role="tab"] {
+  border-radius: 9px;
+}
+:root[data-os="macos"] .tabs button[aria-selected="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+:root[data-os="macos"][data-mode="dark"] .tabs button[aria-selected="true"] {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-text);
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+:root[data-os="macos"] button {
+  border-radius: 9px;
+}
+:root[data-os="macos"] button.primary {
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 30%, var(--accent)), var(--accent));
+}
+:root[data-os="macos"][data-layout="sidebar"] .main-nav {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* ==================== 設定画面のビジュアルテーマピッカー ==================== */
+.theme-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  margin: 10px 0 14px;
+}
+.theme-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 2px solid var(--line);
+  background: var(--panel-alt);
+  cursor: pointer;
+  min-height: 0;
+  white-space: normal;
+}
+.theme-card:hover {
+  border-color: var(--accent);
+}
+.theme-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel));
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+.theme-preview {
+  height: 44px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  display: flex;
+  flex-direction: column;
+}
+.theme-preview .tp-top {
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+}
+.theme-preview .tp-body {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  padding: 4px 6px;
+  align-items: center;
+}
+.theme-preview .tp-pill {
+  height: 10px;
+  flex: 1;
+  border-radius: 3px;
+}
+.tp-win7 .tp-top { background: linear-gradient(180deg, #74c0fc, #1971c2 50%, #1864ab 51%, #339af0); }
+.tp-win7 .tp-body { background: linear-gradient(180deg, #e7f5ff, #ffffff); }
+.tp-win8 .tp-top { background: #0078d4; }
+.tp-win8 .tp-body { background: #eef2f6; }
+.tp-win8 { border-radius: 0; }
+.tp-win10 .tp-top { background: #1f2937; border-top: 3px solid #0078d4; }
+.tp-win10 .tp-body { background: #f8fafc; }
+.tp-win10 { border-radius: 2px; }
+.tp-win11 .tp-top { background: linear-gradient(90deg, #e0f2fe, #ede9fe); }
+.tp-win11 .tp-body { background: #ffffff; }
+.tp-win11 { border-radius: 10px; }
+.tp-macos .tp-top { background: linear-gradient(180deg, #f3f4f6, #e5e7eb); }
+.tp-macos .tp-body { background: #ffffff; }
+.tp-macos { border-radius: 10px; }
+
+.pal-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.pal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--line);
+  background: var(--panel);
+  font-weight: 600;
+  min-height: 34px;
+}
+.pal-chip .sw {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.pal-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--panel));
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+/* ==================== タスクマネージャー完全刷新 (Win10 風) ==================== */
+.tm-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tm-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.tm-views {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--panel-alt);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  margin: 0;
+  box-shadow: none;
+}
+.tm-views button[role="tab"] {
+  padding: 6px 14px;
+  min-height: 32px;
+  font-size: 13.5px;
+}
+
+/* ライブメトリクスチップ（上部バー） */
+.tm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  flex: 1;
+}
+.tm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--chip-c, var(--accent));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tm-chip b {
+  font-size: 13.5px;
+  color: var(--text);
+}
+.tm-chip.warn {
+  border-color: var(--off);
+  background: var(--off-bg);
+}
+.tm-chip.hot {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.tm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.tm-seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--panel-alt);
+}
+.tm-seg button {
+  border: none;
+  border-radius: 0;
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.tm-seg button + button {
+  border-left: 1px solid var(--line);
+}
+.tm-seg button[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.tm-pause-btn[aria-pressed="true"] {
+  background: var(--off-bg);
+  border-color: var(--off);
+  color: var(--off);
+  font-weight: 700;
+}
+
+/* Win10 風プロセステーブル */
+.tm-procs-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.tm-procs-wrap.has-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 350px);
+}
+@media (max-width: 960px) {
+  .tm-procs-wrap.has-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tm-table {
+  max-height: calc(100vh - 320px);
+  min-height: 280px;
+  overflow: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+body.tm-only .tm-table {
+  max-height: calc(100vh - 205px);
+}
+
+.tm-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+}
+
+.tm-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--panel-alt);
+  border-bottom: 2px solid var(--line-strong);
+  border-right: 1px solid var(--line);
+  padding: 0;
+  vertical-align: bottom;
+}
+.tm-table thead th:last-child {
+  border-right: none;
+}
+
+.tm-sort {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 10px 6px;
+  min-height: 54px;
+  position: relative;
+  border-top: 3px solid var(--col-c, transparent);
+}
+.tm-table th.num .tm-sort {
+  align-items: flex-end;
+  text-align: right;
+}
+.tm-sort:hover {
+  background: var(--hover);
+}
+.tm-sort.on {
+  background: color-mix(in srgb, var(--col-c, var(--accent)) 12%, var(--panel-alt));
+}
+.tm-sort .tm-tot {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--col-c, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+.tm-sort .tm-lab {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.tm-sort.on .tm-lab {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.tm-table tbody td {
+  padding: 4px 10px;
+  line-height: 1.38;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.tm-table tbody td:last-child {
+  border-right: none;
+}
+
+.tm-table tbody tr.tm-row:nth-child(even) td:not(.tm-heat) {
+  background: color-mix(in srgb, var(--panel-alt) 55%, var(--panel));
+}
+
+/* Win10 タスクマネージャー特有のヒートマップ階調 */
+.tm-table td.tm-heat.h0 { background: transparent; }
+.tm-table td.tm-heat.h1 { background: var(--tm-heat-1); }
+.tm-table td.tm-heat.h2 { background: var(--tm-heat-2); }
+.tm-table td.tm-heat.h3 { background: var(--tm-heat-3); font-weight: 700; }
+.tm-table td.tm-heat.h4 {
+  background: var(--tm-heat-4);
+  color: #ffffff;
+  font-weight: 800;
+}
+.tm-table td.tm-heat.h4 .sub {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.tm-table tbody tr.tm-row:hover td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.tm-table tbody tr.tm-row.sel td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.tm-table tbody tr.tm-row.sel td:first-child {
+  box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 9999px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.tm-name {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm-pbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  margin-right: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  background: var(--pb-c, var(--accent));
+  vertical-align: -2px;
+  flex: none;
+}
+
+/* Win10 風フッターアクションバー */
+.tm-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+.tm-footer-info {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.tm-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ==================== Win10 風パフォーマンス画面 (左サイドバー＋右ビッググラフ) ==================== */
+.tm-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 620px), 1fr));
+  align-items: start;
+}
+
+.tm-perf-split {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .tm-perf-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tm-perf-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.tm-nav-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  border-left: 4px solid transparent;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+  min-height: 0;
+}
+.tm-nav-item:hover {
+  background: var(--hover);
+  border-color: var(--line);
+  border-left-color: var(--item-c, var(--accent));
+}
+.tm-nav-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--item-c, var(--accent)) 14%, var(--panel));
+  border-color: color-mix(in srgb, var(--item-c, var(--accent)) 45%, var(--line));
+  border-left: 4px solid var(--item-c, var(--accent));
+}
+.tm-nav-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+.tm-mini-svg {
+  width: 100%;
+  height: 44px;
+  display: block;
+  background: var(--tm-graph-bg);
+  border: 1px solid color-mix(in srgb, var(--item-c, var(--accent)) 55%, var(--line));
+  border-radius: 4px;
+}
+.tm-nav-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-nav-val {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 右側メインパネル */
+.tm-perf-main {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.tm-perf-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.tm-perf-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tm-perf-subname {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Win10 本家風グリッド付きリアルタイムグラフ（横幅ワイド強調） */
+.tm-graph-box,
+.tm-spark-wrap {
+  position: relative;
+  width: 100%;
+}
+.tm-graph-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.tm-spark {
+  width: 100%;
+  height: 140px;
+  display: block;
+  margin: 0;
+  background: var(--tm-graph-bg);
+  border: 1px solid color-mix(in srgb, var(--g-c, var(--accent)) 65%, var(--line));
+  border-radius: 4px;
+}
+.tm-spark.big {
+  height: 280px;
+}
+.tm-spark .grid-line {
+  stroke: var(--tm-grid);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.tm-spark .line {
+  fill: none;
+  stroke: var(--g-c, var(--accent));
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.tm-spark .fill {
+  fill: var(--g-fill, var(--accent-soft));
+  stroke: none;
+}
+
+.tm-spark.cpu { --g-c: var(--tm-cpu); --g-fill: var(--tm-cpu-fill); }
+.tm-spark.mem { --g-c: var(--tm-mem); --g-fill: var(--tm-mem-fill); }
+.tm-spark.disk { --g-c: var(--tm-disk); --g-fill: var(--tm-disk-fill); }
+.tm-spark.net { --g-c: var(--tm-net); --g-fill: var(--tm-net-fill); }
+.tm-spark.gpu { --g-c: var(--tm-gpu); --g-fill: var(--tm-gpu-fill); }
+.tm-spark.temp { --g-c: var(--tm-temp); --g-fill: var(--tm-temp-fill); }
+
+/* 論理プロセッサ（全コア個別グラフグリッド・ワイド化） */
+.tm-core-graphs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+.tm-core-tile {
+  background: var(--tm-graph-bg);
+  border: 1px solid color-mix(in srgb, var(--tm-cpu) 55%, var(--line));
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.tm-core-tile-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.tm-core-tile-head b {
+  color: var(--tm-cpu);
+}
+.tm-core-tile .tm-spark {
+  height: 72px;
+  border: none;
+}
+
+/* Win10 風メトリクスグリッド */
+.tm-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px 18px;
+  padding-top: 6px;
+}
+.tm-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+}
+.tm-stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tm-stat-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.tm-stat-val.sm {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* メモリ構成バー（Win10 風） */
+.tm-membar {
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--tm-mem) 45%, var(--line));
+  background: var(--tm-graph-bg);
+}
+.tm-membar .use,
+.tm-legend .use::before {
+  background: var(--tm-mem);
+}
+.tm-membar .mod,
+.tm-legend .mod::before {
+  background: var(--off);
+}
+.tm-membar .stb,
+.tm-legend .stb::before {
+  background: var(--tm-cpu);
+}
+.tm-membar .free,
+.tm-legend .free::before {
+  background: var(--line);
+}
+
+/* 温度・センサーゲージ強化 */
+.tm-gauge {
+  border-radius: var(--radius-sm);
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-left-width: 5px;
+  padding: 10px 12px;
+}
+.tm-gauge-bar {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.tm-gauge-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+.tm-gauge.low .tm-gauge-bar > span { background: linear-gradient(90deg, #22c55e, #10b981); }
+.tm-gauge.mid .tm-gauge-bar > span { background: linear-gradient(90deg, #f59e0b, #fb923c); }
+.tm-gauge.high .tm-gauge-bar > span { background: linear-gradient(90deg, #ef4444, #f43f5e); }
+
+/* ツールチップ */
+.tm-tip {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow-pop);
+  font-weight: 600;
+}
+
+/* タスクマネージャー専用窓ミニテーマバー */
+.tm-only-theme {
+  display: none;
+}
+body.tm-only .tm-only-theme {
+  display: inline-flex;
+}
+
+/* 最近の USB 変化（最小化＋新着自動展開） */
+.recent-wrap {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.recent-wrap.is-min {
+  padding: 6px 10px;
+}
+.recent-wrap[hidden],
+.recent[hidden] {
+  display: none;
+}
+.recent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.recent-wrap:not(.is-min) .recent-bar {
+  margin-bottom: 8px;
+}
+.recent-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.recent-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.recent-dot.arrived { background: var(--new); }
+.recent-dot.removed,
+.recent-dot.blink { background: var(--bad); }
+.recent-dot.status { background: var(--off); }
+.recent-wrap .recent {
+  margin-bottom: 0;
+}
+
+/* 文字サイズ切替 */
+:root[data-font-size="sm"] body {
+  font-size: 13px;
+}
+:root[data-font-size="lg"] body {
+  font-size: 16.5px;
+}
+
+/* 応答なし（フリーズ）プロセス強調 */
+.tm-row.hung td {
+  background: color-mix(in srgb, var(--bad-bg) 70%, var(--panel)) !important;
+  color: var(--bad);
+}
+.tm-tag.hung {
+  background: var(--bad);
+  color: #ffffff;
+}
+
+/* ホームダッシュボード */
+.home-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 65%, var(--panel)), var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  box-shadow: var(--shadow-card);
+}
+.home-score {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid var(--ok);
+  background: var(--panel);
+  flex: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+.home-score.mid { border-color: var(--off); }
+.home-score.bad { border-color: var(--bad); }
+.hs-num {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hs-lbl {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.home-hero-body {
+  flex: 1;
+  min-width: 240px;
+}
+.home-hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.home-alerts {
+  display: grid;
+  gap: 6px;
+}
+.home-alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  padding: 7px 12px;
+  min-height: 0;
+  border-left-width: 5px;
+}
+.home-alert.bad {
+  border-left-color: var(--bad);
+  background: color-mix(in srgb, var(--bad-bg) 55%, var(--panel));
+}
+.home-alert.warn {
+  border-left-color: var(--off);
+  background: color-mix(in srgb, var(--off-bg) 55%, var(--panel));
+}
+.home-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  margin-bottom: 14px;
+}
+.home-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--mc, var(--accent));
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+.home-metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--mc, var(--accent));
+}
+.hm-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+  font-weight: 700;
+}
+.hm-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--mc, var(--accent));
+  font-variant-numeric: tabular-nums;
+}
+.hm-bar {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.hm-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--mc, var(--accent));
+  border-radius: 999px;
+}
+.home-split {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+}
+.hub-power-list {
+  display: grid;
+  gap: 8px;
+}
+
+/* マイクミュート OSD */
+.mic-osd {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid var(--ok);
+  box-shadow: var(--shadow-pop);
+}
+.mic-osd.is-muted {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad-bg) 70%, var(--panel));
+}
+.mic-osd[hidden] {
+  display: none;
+}
+.mic-osd-ic {
+  font-size: 26px;
+}
+
+/* 小型フローティングミニ監視窓 (HUD) */
+body.hud-only header,
+body.hud-only main,
+body.hud-only dialog {
+  display: none !important;
+}
+#hudRoot[hidden] {
+  display: none;
+}
+body.hud-only #hudRoot {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  height: 100vh;
+}
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+.hud-box {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--hc, var(--accent));
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+}
+.hud-top b {
+  font-size: 15px;
+  color: var(--hc, var(--accent));
+  font-variant-numeric: tabular-nums;
+}
+.hud-svg {
+  width: 100%;
+  height: 36px;
+  display: block;
+}
+.hud-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 省エネ・超軽量モード（影・ぼかし・アニメを完全オフにして GPU/CPU/RAM をさらに節約） */
+:root[data-eco="1"] *,
+:root[data-eco="1"] *::before,
+:root[data-eco="1"] *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+:root[data-eco="1"] body {
+  background: var(--bg) !important;
+}

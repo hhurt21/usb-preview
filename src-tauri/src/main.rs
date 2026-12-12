@@ -1,19 +1,25 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
+mod ssort;
 mod audio;
 mod browser;
 mod devices;
 mod diag;
 mod diskrate;
 mod display;
+mod net_bt_tools;
 mod overview;
 mod perf;
 mod power;
+mod power_tools;
 mod ram;
 mod smart;
 mod sound;
 mod spec;
 mod store;
+mod sys_tools;
 mod taskmgr;
 mod usbinfo;
 mod watch;
@@ -57,7 +63,7 @@ fn get_devices(shared: State<Shared>) -> DevicesReply {
         .filter_map(|d| d.parent.clone())
         .filter(|p| !ids.contains(&p.to_ascii_uppercase()))
         .collect();
-    ctrl_ids.sort();
+    ctrl_ids.ssort();
     ctrl_ids.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     let controllers = ctrl_ids.iter().filter_map(|id| devices::get(id)).collect();
 
@@ -204,16 +210,18 @@ async fn set_global_suspend(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || power::set_global(on)).await.map_err(|e| e.to_string())?
 }
 
-/// 窓を作る。only_tm=true ならタスク マネージャーだけの画面 (画面の JavaScript に印を渡す)
-fn build_window(app: &tauri::AppHandle, label: &str, title: &str, only_tm: bool, visible: bool) -> tauri::Result<tauri::WebviewWindow> {
-    // 試験用のビルドだけ、外から画面を操作する口 9333 番を開く (2 つ目の窓は同じ WebView2 を使うので要らない)
-    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+/// 窓を作る。mode: "" (通常) / "taskmgr" (タスクマネージャー) / "hud" (小型ミニ監視窓)
+fn build_window(app: &tauri::AppHandle, label: &str, title: &str, mode: &str, visible: bool) -> tauri::Result<tauri::WebviewWindow> {
+    // WebView2 の余計なバックグラウンド処理と V8 ヒープ膨張を抑えて RAM / CPU を節約
+    let mut args = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+         --disable-background-networking --disable-component-update --disable-sync \
+         --disable-default-apps --disable-extensions --no-first-run \
+         --js-flags=--max-old-space-size=96",
+    );
     if cfg!(debug_assertions) {
         args.push_str(" --remote-debugging-port=9333");
     }
-    // 画面の部品 (WebView2) の作業フォルダーは、普通・管理者・試験用で分ける。
-    // 同じフォルダーを権限や設定の違う窓が同時に使うと、後から開いた方が開けない
-    // (「管理者で開き直す」で前の窓の部品がまだ残っているときなど)。
     let mut folder = String::from("webview");
     if is_admin() {
         folder.push_str("-admin");
@@ -226,21 +234,32 @@ fn build_window(app: &tauri::AppHandle, label: &str, title: &str, only_tm: bool,
         .unwrap_or_else(std::env::temp_dir)
         .join("usb-watch")
         .join(folder);
-    let (w, h, minw, minh) = if only_tm { (1040.0, 720.0, 520.0, 360.0) } else { (1180.0, 800.0, 760.0, 520.0) };
-    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
+    let (w, h, minw, minh) = match mode {
+        "taskmgr" => (1080.0, 740.0, 560.0, 380.0),
+        "hud" => (390.0, 185.0, 300.0, 140.0),
+        _ => (1220.0, 820.0, 760.0, 520.0),
+    };
+    let init = match mode {
+        "taskmgr" => "window.__USBWATCH_MODE = 'taskmgr';",
+        "hud" => "window.__USBWATCH_MODE = 'hud';",
+        _ => "",
+    };
+    let mut b = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(w, h)
         .min_inner_size(minw, minh)
         .visible(visible)
         .additional_browser_args(&args)
         .data_directory(data_dir)
-        .initialization_script(if only_tm { "window.__USBWATCH_MODE = 'taskmgr';" } else { "" })
-        .build()
+        .initialization_script(init);
+    if mode == "hud" {
+        b = b.always_on_top(true);
+    }
+    b.build()
 }
 
 /// タスク マネージャーだけの窓を開く (もう開いていれば前に出す)
 #[tauri::command]
-// Windows では、窓を作るコマンドは async にしないと画面の部品が読み込まれない (Tauri の決まり)
 async fn open_taskmgr_window(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     if let Some(w) = app.get_webview_window("taskmgr") {
@@ -250,7 +269,20 @@ async fn open_taskmgr_window(app: tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let title = if is_admin() { "タスクマネージャー - USB 見張り（管理者）" } else { "タスクマネージャー - USB 見張り" };
-    build_window(&app, "taskmgr", title, true, true).map(|_| ()).map_err(|e| e.to_string())
+    build_window(&app, "taskmgr", title, "taskmgr", true).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// CPU / RAM / GPU / 温度の小型フローティング監視窓を開く
+#[tauri::command]
+async fn open_mini_hud_window(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window("hud") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    build_window(&app, "hud", "ミニ監視 - USB 見張り", "hud", true).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -310,6 +342,22 @@ async fn get_taskmgr() -> Result<TaskMgrReply, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// 超軽量パフォーマンス取得 (プロセス列挙・巨大 JSON 転送なし。ホーム / HUD / パフォーマンス画面用)
+#[tauri::command]
+async fn get_perf_only() -> Result<perf::Perf, String> {
+    tauri::async_runtime::spawn_blocking(perf::read_perf_only)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 自アプリ + WebView2 子プロセスの未使用メモリだけを安全にトリムする
+#[tauri::command]
+async fn trim_self_memory() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(ram::trim_self_and_children)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -542,6 +590,138 @@ async fn boost_ram(clean_temp: bool) -> Result<ram::BoostResult, String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn list_windows() -> Result<Vec<sys_tools::WinItem>, String> {
+    tauri::async_runtime::spawn_blocking(sys_tools::list_windows).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_window_topmost(hwnd: isize, topmost: bool) -> Result<(), String> {
+    sys_tools::set_window_topmost(hwnd, topmost)
+}
+
+#[tauri::command]
+async fn find_file_locks(path: String) -> Result<Vec<sys_tools::FileLocker>, String> {
+    tauri::async_runtime::spawn_blocking(move || sys_tools::find_file_locks(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn scan_dir_sizes(root: String) -> Result<sys_tools::DirScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || sys_tools::scan_dir_sizes(&root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_file_signature(path: String) -> Result<sys_tools::FileSig, String> {
+    tauri::async_runtime::spawn_blocking(move || sys_tools::get_file_signature(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn open_web_search(query: String) -> Result<(), String> {
+    sys_tools::open_web_search(&query)
+}
+
+#[tauri::command]
+async fn toggle_default_mic_mute() -> Result<sys_tools::MicMuteResult, String> {
+    tauri::async_runtime::spawn_blocking(sys_tools::toggle_default_mic_mute)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn ping_once(host: String) -> Result<net_bt_tools::PingResult, String> {
+    tauri::async_runtime::spawn_blocking(move || net_bt_tools::ping_once(&host))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_net_diag() -> Result<net_bt_tools::NetDiagInfo, String> {
+    tauri::async_runtime::spawn_blocking(net_bt_tools::get_net_diag)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn flush_dns() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(net_bt_tools::flush_dns)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_bt_batteries() -> Result<Vec<net_bt_tools::BtBattery>, String> {
+    tauri::async_runtime::spawn_blocking(net_bt_tools::get_bt_batteries)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn check_winget_upgrades() -> Result<Vec<net_bt_tools::WingetApp>, String> {
+    tauri::async_runtime::spawn_blocking(net_bt_tools::check_winget_upgrades)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn run_winget_upgrade(id: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || net_bt_tools::run_winget_upgrade(id.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_power_plans() -> Result<Vec<power_tools::PowerPlan>, String> {
+    tauri::async_runtime::spawn_blocking(power_tools::list_power_plans)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_power_plan(guid: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || power_tools::set_power_plan(&guid))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn get_active_game_mode() -> Option<String> {
+    power_tools::active_game_mode()
+}
+
+#[tauri::command]
+async fn list_display_modes() -> Result<Vec<power_tools::DisplayHzInfo>, String> {
+    tauri::async_runtime::spawn_blocking(power_tools::list_display_modes)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_display_hz(gdi_name: String, hz: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || power_tools::set_display_hz(&gdi_name, hz))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn apply_display_preset(preset: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || power_tools::apply_display_preset(&preset))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn trigger_power_action(action: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || power_tools::trigger_power_action(&action))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// 1 つだけ開くための目印 (名前付きミューテックス)。取れたら true。
 /// 取れたハンドルはアプリが終わるまで持ち続ける。
 fn take_single_instance() -> bool {
@@ -615,6 +795,8 @@ fn main() {
         .setup(move |app| {
             watch::start(app.handle().clone(), shared.clone());
             ram::start_auto_worker(app.handle().clone());
+            power_tools::start_monitor_worker(app.handle().clone());
+            sys_tools::start_mic_hotkey_worker(app.handle().clone());
             let only_tm = std::env::args().any(|a| a == "--taskmgr");
             let title = match (only_tm, is_admin()) {
                 (true, true) => "タスクマネージャー - USB 見張り（管理者）",
@@ -623,8 +805,7 @@ fn main() {
                 (false, false) => "USB 見張り",
             };
             let start_minimized = std::env::args().any(|a| a == "--minimized");
-            // --taskmgr で起動したら、タスク マネージャーだけの画面にする
-            let built = build_window(app.handle(), "main", title, only_tm, !start_minimized);
+            let built = build_window(app.handle(), "main", title, if only_tm { "taskmgr" } else { "" }, !start_minimized);
             if let Err(e) = built {
                 show_error(&format!(
                     "画面を開けませんでした。\n\nUSB 見張りがもう開いていないか確かめて、閉じてからもう一度開いてください。\n\n詳しい理由: {e}"
@@ -689,6 +870,10 @@ fn main() {
                 if w.label() == "main" && store::load_settings().minimize_to_tray {
                     api.prevent_close();
                     let _ = w.hide();
+                    // トレイ常駐に入った瞬間に自プロセス＆WebView2の未使用 RAM を解放
+                    std::thread::spawn(|| {
+                        let _ = ram::trim_self_and_children();
+                    });
                 }
             }
         })
@@ -720,6 +905,8 @@ fn main() {
             get_cache_base,
             restart_browser,
             get_taskmgr,
+            get_perf_only,
+            trim_self_memory,
             get_process_detail,
             kill_process,
             open_process_location,
@@ -752,6 +939,27 @@ fn main() {
             remove_ghost_device,
             get_ram_status,
             boost_ram,
+            open_mini_hud_window,
+            list_windows,
+            set_window_topmost,
+            find_file_locks,
+            scan_dir_sizes,
+            get_file_signature,
+            open_web_search,
+            toggle_default_mic_mute,
+            ping_once,
+            get_net_diag,
+            flush_dns,
+            get_bt_batteries,
+            check_winget_upgrades,
+            run_winget_upgrade,
+            list_power_plans,
+            set_power_plan,
+            get_active_game_mode,
+            list_display_modes,
+            set_display_hz,
+            apply_display_preset,
+            trigger_power_action,
         ])
         .run(tauri::generate_context!())
         .expect("起動できませんでした");

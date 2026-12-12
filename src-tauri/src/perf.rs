@@ -5,6 +5,8 @@
 //! - マザーボードの温度センサー (ACPI の熱ゾーン): パフォーマンス カウンター
 //! どれも管理者の権限は要らない。速さは前に読んだときからの差なので、1 回目は 0。
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -355,7 +357,32 @@ fn parse_engine(inst: &str) -> Option<(u32, String, String, String)> {
     Some((pid, luid, eng, typ))
 }
 
+/// バックグラウンド温度監視用: PDH を使わず DXGI + D3DKMT だけで GPU 温度だけ超軽量に読む
+pub fn read_gpu_temps_only() -> Vec<(String, f64)> {
+    let mut out = Vec::new();
+    unsafe {
+        for a in adapters().into_iter().filter(|a| !a.software) {
+            let s = gpu_sensors(a.luid);
+            if let Some(t) = s.temperature {
+                if !out.iter().any(|(n, _)| n == &a.name) {
+                    out.push((a.name, t));
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn read() -> Result<Perf, String> {
+    read_inner(true)
+}
+
+/// ホーム・HUD・パフォーマンス画面用: プロセス別 GPU 集計を省いた軽量版
+pub fn read_perf_only() -> Result<Perf, String> {
+    read_inner(false)
+}
+
+fn read_inner(need_proc_gpu: bool) -> Result<Perf, String> {
     let mut g = PDH.lock().map_err(|e| e.to_string())?;
     unsafe {
         if g.is_none() {
@@ -378,7 +405,7 @@ pub fn read() -> Result<Perf, String> {
                 Some((a.parse().ok()?, b.parse().ok()?, v.min(100.0)))
             })
             .collect();
-        cores.sort_by_key(|c| (c.0, c.1));
+        cores.ssort_by_key(|c| (c.0, c.1));
         perf.cpu.cores = cores.into_iter().map(|c| c.2).collect();
         perf.cpu.base_mhz = one(p, r"\Processor Information(_Total)\Processor Frequency");
         perf.cpu.mhz = perf.cpu.base_mhz * one(p, r"\Processor Information(_Total)\% Processor Performance") / 100.0;
@@ -420,7 +447,7 @@ pub fn read() -> Result<Perf, String> {
                 response_ms: get(&rt, n) * 1000.0,
             });
         }
-        perf.disks.sort_by(|a, b| a.name.cmp(&b.name));
+        perf.disks.ssort_by(|a, b| a.name.cmp(&b.name));
 
         // ネットワーク (使っていない仮想のアダプターは、帯域が 0 なので外す)
         let rx = values(p, r"\Network Interface(*)\Bytes Received/sec");
@@ -442,18 +469,22 @@ pub fn read() -> Result<Perf, String> {
             let Some((pid, luid, e, typ)) = parse_engine(inst) else { continue };
             let ent = by_engine.entry((luid, e)).or_insert((typ.clone(), 0.0));
             ent.1 += v;
-            *proc_eng.entry((pid, typ)).or_insert(0.0) += v;
-        }
-        for ((pid, typ), v) in proc_eng {
-            let ent = perf.proc_gpu.entry(pid).or_insert((0.0, String::new(), 0));
-            if v > ent.0 {
-                ent.0 = v.min(100.0);
-                ent.1 = engine_label(&typ);
+            if need_proc_gpu {
+                *proc_eng.entry((pid, typ)).or_insert(0.0) += v;
             }
         }
-        for (inst, v) in values(p, r"\GPU Process Memory(*)\Dedicated Usage") {
-            if let Some(pid) = inst.to_ascii_lowercase().strip_prefix("pid_").and_then(|s| s.split('_').next()).and_then(|s| s.parse::<u32>().ok()) {
-                perf.proc_gpu.entry(pid).or_insert((0.0, String::new(), 0)).2 += v as u64;
+        if need_proc_gpu {
+            for ((pid, typ), v) in proc_eng {
+                let ent = perf.proc_gpu.entry(pid).or_insert((0.0, String::new(), 0));
+                if v > ent.0 {
+                    ent.0 = v.min(100.0);
+                    ent.1 = engine_label(&typ);
+                }
+            }
+            for (inst, v) in values(p, r"\GPU Process Memory(*)\Dedicated Usage") {
+                if let Some(pid) = inst.to_ascii_lowercase().strip_prefix("pid_").and_then(|s| s.split('_').next()).and_then(|s| s.parse::<u32>().ok()) {
+                    perf.proc_gpu.entry(pid).or_insert((0.0, String::new(), 0)).2 += v as u64;
+                }
             }
         }
         let ded = values(p, r"\GPU Adapter Memory(*)\Dedicated Usage");
@@ -468,7 +499,7 @@ pub fn read() -> Result<Perf, String> {
                 }
             }
             let mut engines: Vec<GpuEngine> = engines.into_iter().map(|(name, util)| GpuEngine { name, util }).collect();
-            engines.sort_by(|x, y| y.util.partial_cmp(&x.util).unwrap_or(std::cmp::Ordering::Equal));
+            engines.ssort_by(|x, y| y.util.partial_cmp(&x.util).unwrap_or(std::cmp::Ordering::Equal));
             let sum = |v: &Vec<(String, f64)>| v.iter().filter(|x| x.0.to_ascii_lowercase().starts_with(&key)).map(|x| x.1).sum::<f64>() as u64;
             perf.gpus.push(GpuPerf {
                 util: engines.first().map(|e| e.util).unwrap_or(0.0),

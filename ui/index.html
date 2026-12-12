@@ -1511,9 +1511,10 @@
         display: none;
       }
       body.tm-only header,
+      body.tm-only #recentWrap,
       body.tm-only #recent,
       body.tm-only #idbox,
-      body.tm-only main > .tabs {
+      body.tm-only .main-nav {
         display: none;
       }
       body.tm-only main {
@@ -1690,18 +1691,30 @@
         color: var(--muted);
       }
     </style>
+    <link rel="stylesheet" href="themes.css" />
   </head>
   <body>
     <header>
-      <h1>USB 見張り</h1>
+      <div class="brand-wrap">
+        <span class="mac-dots" aria-hidden="true"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span>
+        <span class="brand-badge" aria-hidden="true">U</span>
+        <h1>USB 見張り</h1>
+      </div>
       <div class="admin-note" id="adminNote"></div>
       <div class="row-btns" id="ramHeader">
         <span class="sub" id="ramHeaderPct">RAM …</span>
         <button class="small-btn" id="ramQuickBoost" title="今すぐ RAM を解放（ブースト）">RAM 解放</button>
       </div>
+      <div id="headerThemeMount"></div>
     </header>
     <main>
-      <div class="recent" id="recent" aria-live="polite"></div>
+      <div class="recent-wrap" id="recentWrap" hidden>
+        <div class="recent-bar">
+          <span class="recent-summary" id="recentSummary"></span>
+          <button type="button" class="small-btn" id="recentToggle" aria-expanded="true">最小化 ▲</button>
+        </div>
+        <div class="recent" id="recent" aria-live="polite"></div>
+      </div>
 
       <div class="idbox" id="idbox">
         <div class="msg" id="idmsg">
@@ -1713,12 +1726,15 @@
         </div>
       </div>
 
-      <div class="tabs" role="tablist">
-        <button role="tab" data-tab="list" aria-selected="true">一覧</button>
+      <div class="app-shell">
+      <div class="tabs main-nav" role="tablist">
+        <button role="tab" data-tab="home" aria-selected="true">ホーム</button>
+        <button role="tab" data-tab="list" aria-selected="false">一覧</button>
         <button role="tab" data-tab="map" aria-selected="false">全体図</button>
+        <button role="tab" data-tab="tm" aria-selected="false">タスクマネージャー</button>
+        <button role="tab" data-tab="tools" aria-selected="false">便利ツール</button>
         <button role="tab" data-tab="spec" aria-selected="false">PC のスペック</button>
         <button role="tab" data-tab="ssd" aria-selected="false">SSD の書き込み</button>
-        <button role="tab" data-tab="tm" aria-selected="false">タスクマネージャー</button>
         <button role="tab" data-tab="diag" aria-selected="false">診断・お手入れ</button>
         <button role="tab" data-tab="tree" aria-selected="false">
           つながり方
@@ -1728,8 +1744,13 @@
           設定
         </button>
       </div>
+      <div class="app-content">
 
-      <section id="tab-list">
+      <section id="tab-home">
+        <div id="homeBody"><div class="empty">PC の状態を読んでいます…</div></div>
+      </section>
+
+      <section id="tab-list" hidden>
         <div class="filters">
           <label
             ><input type="checkbox" id="fAbsent" />
@@ -1791,45 +1812,65 @@
       </section>
 
       <section id="tab-tm" hidden>
-        <div class="mtools">
-          <div class="tabs tm-views" role="tablist" style="margin:0">
-            <button role="tab" data-tm-view="procs" aria-selected="true">プロセス</button>
-            <button role="tab" data-tm-view="perf" aria-selected="false">パフォーマンス</button>
-            <button role="tab" data-tm-view="temps" aria-selected="false">温度・センサー</button>
+        <div class="tm-shell">
+          <div class="tm-topbar">
+            <div class="tabs tm-views" role="tablist">
+              <button role="tab" data-tm-view="procs" aria-selected="true">プロセス</button>
+              <button role="tab" data-tm-view="perf" aria-selected="false">パフォーマンス</button>
+              <button role="tab" data-tm-view="startup" aria-selected="false">スタートアップ</button>
+              <button role="tab" data-tm-view="temps" aria-selected="false">温度・センサー</button>
+            </div>
+            <div class="tm-chips" id="tmSummary" aria-live="off"></div>
+            <div class="row-btns tm-win">
+              <button id="tmPause" class="small-btn tm-pause-btn" aria-pressed="false" title="リアルタイム更新を一時停止します">⏸ 更新を一時停止</button>
+              <button id="tmHud" class="small-btn" title="CPU・RAM・GPU の小型最前面モニターを開きます">📟 ミニ監視窓</button>
+              <button id="tmPopout" class="small-btn tm-main-only">別窓で開く</button>
+              <label class="filters tm-only-only" style="margin:0"><input type="checkbox" id="tmOnTop" /> いつも手前</label>
+              <div id="tmThemeMount"></div>
+            </div>
           </div>
-          <span class="sub" id="tmSummary"></span>
-          <span class="tm-win">
-            <button id="tmPopout" class="tm-main-only">タスクマネージャーだけの窓で開く</button>
-            <label class="filters tm-only-only" style="margin:0"><input type="checkbox" id="tmOnTop" /> いつも手前に表示</label>
-          </span>
-        </div>
-        <div class="mtools" id="tmProcTools">
-          <div class="tm-seg" role="group" aria-label="並べ方">
-            <button data-tm-pv="apps" aria-pressed="true">アプリごと</button>
-            <button data-tm-pv="list" aria-pressed="false">1つずつ</button>
-            <button data-tm-pv="tree" aria-pressed="false">親子（ツリー）</button>
+          <div class="tm-toolbar" id="tmProcTools">
+            <div class="tm-seg" role="group" aria-label="並べ方">
+              <button data-tm-pv="apps" aria-pressed="true">アプリごと</button>
+              <button data-tm-pv="list" aria-pressed="false">1つずつ</button>
+              <button data-tm-pv="tree" aria-pressed="false">親子（ツリー）</button>
+            </div>
+            <input type="text" id="tmSearch" placeholder="名前・PID・パスで絞り込む" aria-label="名前・PID・パスで絞り込む" />
+            <span class="sub">列見出しクリックで並べ替え・ダブルクリックで詳細・右クリックで操作</span>
           </div>
-          <input type="text" id="tmSearch" placeholder="名前・PID で探す" aria-label="名前・PID で探す" />
-          <span class="sub">見出しで並べ替え・行の上で右クリック（またはメニュー キー）で操作・2秒ごとに更新</span>
-        </div>
-        <div class="mtools" id="tmPerfTools" hidden>
-          <span class="sub">グラフの長さ：</span>
-          <div class="tm-seg" role="group" aria-label="グラフの長さ">
-            <button data-tm-range="60" aria-pressed="true">1 分</button>
-            <button data-tm-range="120" aria-pressed="false">2 分</button>
-            <button data-tm-range="300" aria-pressed="false">5 分</button>
+          <div class="tm-toolbar" id="tmPerfTools" hidden>
+            <div class="row-btns" id="tmPerfLayoutWrap">
+              <span class="sub">表示：</span>
+              <div class="tm-seg" role="group" aria-label="パフォーマンスの表示形式">
+                <button data-tm-playout="win10" aria-pressed="true">Windows 10 風</button>
+                <button data-tm-playout="grid" aria-pressed="false">すべて並べる</button>
+              </div>
+            </div>
+            <div class="row-btns">
+              <span class="sub">グラフの長さ：</span>
+              <div class="tm-seg" role="group" aria-label="グラフの長さ">
+                <button data-tm-range="60" aria-pressed="true">1 分</button>
+                <button data-tm-range="120" aria-pressed="false">2 分</button>
+                <button data-tm-range="300" aria-pressed="false">5 分</button>
+              </div>
+            </div>
+            <span class="sub">グラフにマウスを置くと、その時刻の値が出ます。</span>
           </div>
-          <span class="sub">グラフの上にマウスを置くと、その時の値が出ます。</span>
+          <div class="msgline" id="tmToast" aria-live="polite"></div>
+          <div id="tmBody"><div class="empty">読んでいます…</div></div>
+          <div id="tmMenu" class="tm-menu" role="menu" aria-label="プロセスの操作" hidden></div>
+          <div id="tmTip" class="tm-tip" role="status" hidden></div>
         </div>
-        <div class="msgline" id="tmToast" aria-live="polite"></div>
-        <div id="tmBody"><div class="empty">読んでいます…</div></div>
-        <div id="tmMenu" class="tm-menu" role="menu" aria-label="プロセスの操作" hidden></div>
-        <div id="tmTip" class="tm-tip" role="status" hidden></div>
+      </section>
+
+      <section id="tab-tools" hidden>
+        <div id="toolsBody"><div class="empty">便利ツールを読んでいます…</div></div>
       </section>
 
       <section id="tab-diag" hidden>
         <div class="mtools">
           <button id="diagReload">読み直す</button>
+          <button class="primary" id="diagReportCopy">トラブル報告用にまとめてコピー</button>
           <span class="sub">PC の変化チェック・スリープ診断・エラー履歴・自動起動整理・古い USB 機器のお掃除</span>
         </div>
         <div class="spec" id="diag"><div class="empty">読んでいます…</div></div>
@@ -1854,6 +1895,38 @@
       </section>
 
       <section id="tab-settings" hidden>
+        <div class="card" id="themeSettingsCard"></div>
+        <div class="card">
+          <h2>自動アラート（高温・高負荷・Bluetooth 電池）＆ ホットキー</h2>
+          <p>
+            異常な温度上昇やメモリ逼迫、Bluetooth 機器の電池低下を裏で監視して Windows 通知でお知らせします。
+          </p>
+          <div style="display: grid; gap: 10px; margin-bottom: 10px">
+            <div class="row-btns">
+              <label>GPU 温度アラート：
+                <select id="optAlertGpu">
+                  <option value="0">オフ</option>
+                  <option value="75">75℃ 以上で通知</option>
+                  <option value="80">80℃ 以上で通知</option>
+                  <option value="85">85℃ 以上で通知（標準）</option>
+                  <option value="90">90℃ 以上で通知</option>
+                </select>
+              </label>
+              <label>メモリ高負荷アラート：
+                <select id="optAlertRam">
+                  <option value="0">オフ</option>
+                  <option value="85">85% 以上で通知</option>
+                  <option value="90">90% 以上で通知</option>
+                  <option value="92">92% 以上で通知（標準）</option>
+                  <option value="95">95% 以上で通知</option>
+                </select>
+              </label>
+            </div>
+            <label><input type="checkbox" id="optAlertBt" /> Bluetooth 機器のバッテリー残量が 20% 以下になったら通知する</label>
+            <label><input type="checkbox" id="optMicHk" /> どこからでも <b>Ctrl + Shift + M</b> で既定マイクのミュートを切り替える</label>
+          </div>
+          <div class="msgline" id="alertOptMsg"></div>
+        </div>
         <div class="card">
           <h2>トレイ常駐・通知・自動起動</h2>
           <p>
@@ -1914,7 +1987,12 @@
           </div>
         </div>
       </section>
+      </div>
+      </div>
     </main>
+
+    <div id="hudRoot" hidden></div>
+    <div id="micOsd" hidden role="status" aria-live="polite"></div>
 
     <dialog id="dlg" aria-labelledby="dlgTitle">
       <div class="dlg-head">
@@ -2179,13 +2257,54 @@
           .join("、");
         return `<div class="change ${esc(ch.kind)} ${fresh ? "fresh" : ""}"><span class="t">${esc(fmtTime(ch.time))}</span><span class="k">${KIND_WORD[ch.kind] || ch.kind}</span>${items}</div>`;
       }
+      let recentMinimized = false;
+      try {
+        recentMinimized = localStorage.getItem("usbwatch-recent-min") === "1";
+      } catch {}
+      function setRecentMinimized(min, persist = true) {
+        recentMinimized = !!min;
+        if (persist) {
+          try {
+            localStorage.setItem("usbwatch-recent-min", recentMinimized ? "1" : "0");
+          } catch {}
+        }
+        renderRecent();
+      }
+      document.getElementById("recentToggle").onclick = () =>
+        setRecentMinimized(!recentMinimized, true);
+
       function renderRecent() {
-        document.getElementById("recent").innerHTML = state.recent
-          .slice(0, 4)
-          .map((ch, i) =>
-            changeHtml(ch, i === 0 && Date.now() - ch.time < 3000),
-          )
-          .join("");
+        const wrap = document.getElementById("recentWrap");
+        const box = document.getElementById("recent");
+        const sum = document.getElementById("recentSummary");
+        const btn = document.getElementById("recentToggle");
+        const list = state.recent.slice(0, 4);
+        if (!list.length) {
+          wrap.hidden = true;
+          box.innerHTML = "";
+          return;
+        }
+        wrap.hidden = false;
+        wrap.classList.toggle("is-min", recentMinimized);
+        box.hidden = recentMinimized;
+        btn.setAttribute("aria-expanded", String(!recentMinimized));
+        btn.textContent = recentMinimized ? `開く (${list.length}) ▼` : "最小化 ▲";
+        const latest = list[0];
+        const firstIt = latest.items?.[0];
+        const firstNm = firstIt
+          ? state.names.devices[up(firstIt.id)] || firstIt.name
+          : "";
+        const fresh = Date.now() - latest.time < 5000;
+        if (recentMinimized) {
+          sum.innerHTML = `<span class="recent-dot ${esc(latest.kind)}"></span><b>USB の変化</b>：<span class="sub">${esc(fmtTime(latest.time))} ${esc(KIND_WORD[latest.kind] || latest.kind)} ${esc(firstNm)}</span>`;
+        } else {
+          sum.innerHTML = `<span class="recent-dot ${esc(latest.kind)}"></span><b>最近の USB の変化</b>${fresh ? ` <span class="badge ok">新着</span>` : ""} <span class="sub">（新しい通知が来ると自動で開きます）</span>`;
+          box.innerHTML = list
+            .map((ch, i) =>
+              changeHtml(ch, i === 0 && Date.now() - ch.time < 3000),
+            )
+            .join("");
+        }
       }
 
       // ---------- 抜いて当てる ----------
@@ -2524,16 +2643,16 @@
             "つなぎ直しています…",
             "つなぎ直しました",
           );
-        const pwMsg = document.getElementById("pwMsg");
         const setPw = async (allow) => {
-          setMsg(pwMsg, "変えています…");
+          const curMsg = () => document.getElementById("pwMsg");
+          if (curMsg()) setMsg(curMsg(), "変えています…");
           try {
             for (const i of pwIds) await invoke("set_power", { id: i, allow });
             await loadPower();
             renderDetail();
-            setMsg(document.getElementById("pwMsg"), "変えました", "good");
+            if (curMsg()) setMsg(curMsg(), "変えました", "good");
           } catch (e) {
-            setMsg(pwMsg, String(e), "err");
+            if (curMsg()) setMsg(curMsg(), String(e), "err");
           }
         };
         document.getElementById("pwOff").onclick = () => setPw(false);
@@ -2649,25 +2768,41 @@
           document.getElementById("optTray").checked = !!s.minimize_to_tray;
           document.getElementById("optFlapNotify").checked = !!s.notify_on_flap;
           document.getElementById("optAutostart").checked = !!auto;
+          const ag = document.getElementById("optAlertGpu");
+          if (ag) ag.value = String(s.alert_gpu_temp ?? 85);
+          const ar = document.getElementById("optAlertRam");
+          if (ar) ar.value = String(s.alert_ram_pct ?? 92);
+          const ab = document.getElementById("optAlertBt");
+          if (ab) ab.checked = s.alert_bt_low !== false;
+          const mh = document.getElementById("optMicHk");
+          if (mh) mh.checked = !!s.mic_hotkey_enabled;
         } catch {}
       }
-      async function saveAppOpts() {
-        const m = document.getElementById("appOptMsg");
+      async function saveAppOpts(msgId = "appOptMsg") {
+        const m = document.getElementById(msgId);
         try {
           state.settings = await invoke("save_app_settings", {
             settings: {
               ...state.settings,
               minimize_to_tray: document.getElementById("optTray").checked,
               notify_on_flap: document.getElementById("optFlapNotify").checked,
+              alert_gpu_temp: Number(document.getElementById("optAlertGpu")?.value ?? 85),
+              alert_ram_pct: Number(document.getElementById("optAlertRam")?.value ?? 92),
+              alert_bt_low: !!document.getElementById("optAlertBt")?.checked,
+              mic_hotkey_enabled: !!document.getElementById("optMicHk")?.checked,
             },
           });
-          setMsg(m, "保存しました", "good");
+          if (m) setMsg(m, "保存しました", "good");
         } catch (e) {
-          setMsg(m, String(e), "err");
+          if (m) setMsg(m, String(e), "err");
         }
       }
-      document.getElementById("optTray").onchange = saveAppOpts;
-      document.getElementById("optFlapNotify").onchange = saveAppOpts;
+      document.getElementById("optTray").onchange = () => saveAppOpts("appOptMsg");
+      document.getElementById("optFlapNotify").onchange = () => saveAppOpts("appOptMsg");
+      for (const id of ["optAlertGpu", "optAlertRam", "optAlertBt", "optMicHk"]) {
+        const el = document.getElementById(id);
+        if (el) el.onchange = () => saveAppOpts("alertOptMsg");
+      }
       document.getElementById("optAutostart").onchange = async () => {
         const m = document.getElementById("appOptMsg");
         const on = document.getElementById("optAutostart").checked;
@@ -2737,8 +2872,10 @@
           document
             .querySelectorAll("[data-tab]")
             .forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-          for (const t of ["list", "map", "spec", "ssd", "tm", "diag", "tree", "hist", "settings"])
+          for (const t of ["home", "list", "map", "spec", "ssd", "tm", "tools", "diag", "tree", "hist", "settings"])
             document.getElementById("tab-" + t).hidden = t !== b.dataset.tab;
+          if (b.dataset.tab === "home") loadHome();
+          if (b.dataset.tab === "tools") loadTools();
           if (b.dataset.tab === "hist") loadHistory();
           if (b.dataset.tab === "map") loadMap(!mapState.ov);
           if (b.dataset.tab === "ssd") loadSsd();
@@ -2779,6 +2916,7 @@
         renderList();
         renderTree();
         if (withRecent) renderRecent();
+        if (typeof homeVisible === "function" && homeVisible()) renderHome();
         if (state.openId && dlg.open) {
           const focused =
             document.activeElement &&
@@ -2810,6 +2948,8 @@
       listen("usb-change", (ev) => {
         state.recent.unshift(ev.payload);
         state.recent = state.recent.slice(0, 20);
+        // 最小化していても新しい USB 通知が来たら自動で開いて見せる
+        if (recentMinimized) recentMinimized = false;
         idFound(ev.payload);
         clearTimeout(refreshTimer);
         refreshTimer = setTimeout(refresh, 200);
@@ -2850,16 +2990,20 @@
         const h = dedupeChanges(await invoke("get_history", { limit: 12 }));
         state.recent = h.slice(0, 4);
         renderRecent();
+        if (!window.__USBWATCH_MODE && typeof loadHome === "function") loadHome();
         loadPower().then(() => {
           if (dlg.open) renderDetail();
         });
       })();
     </script>
+    <script src="theme.js"></script>
     <script src="icons.js"></script>
     <script src="map.js"></script>
     <script src="spec.js"></script>
     <script src="ssd.js"></script>
     <script src="diag.js"></script>
     <script src="taskmgr.js"></script>
+    <script src="home.js"></script>
+    <script src="tools.js"></script>
   </body>
 </html>

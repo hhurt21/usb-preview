@@ -4,6 +4,8 @@
 //! 外れて 1 秒もしないうちに戻った機器は、一覧を比べても前後とも「ある」に見えるので、
 //! 知らせに入っている「外れた機器の ID」を使って「外れてすぐ戻った」として記録する。
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
 use crate::devices::{self, Dev};
 use crate::store;
 use serde::Serialize;
@@ -121,7 +123,7 @@ fn top_level(ids: &HashSet<String>, src: &HashMap<String, Dev>) -> Vec<ChangeIte
             parts: count_desc(id, ids, src),
         });
     }
-    tops.sort_by(|a, b| a.id.cmp(&b.id));
+    tops.ssort_by(|a, b| a.id.cmp(&b.id));
     tops
 }
 
@@ -198,7 +200,7 @@ pub fn start(app: AppHandle, shared: Shared) {
         let mut prev = snapshot();
         loop {
             let mut notified: HashSet<String> = HashSet::new();
-            match rx.recv_timeout(Duration::from_millis(1500)) {
+            match rx.recv_timeout(Duration::from_millis(5000)) {
                 Ok(first) => {
                     notified.extend(first);
                     // 1 台の抜き差しで知らせが何十個も来るので少し待ってまとめる

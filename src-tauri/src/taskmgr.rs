@@ -53,6 +53,8 @@ pub struct Proc {
     pub gpu_memory: u64,
     /// 全部のスレッドが止められている (一時停止中)
     pub suspended: bool,
+    /// ウィンドウが応答なし (フリーズ) 状態
+    pub not_responding: bool,
 }
 
 #[derive(Clone)]
@@ -69,6 +71,8 @@ struct State {
     paths: HashMap<(u32, i64), (String, String)>,
     /// 場所 → 説明
     descs: HashMap<String, String>,
+    /// NtQuerySystemInformation 用の再利用バッファ (毎回 1MB 確保しない)
+    buf: Vec<u8>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -152,13 +156,31 @@ fn image_path(pid: u32) -> String {
 
 /// 全部のプロセス。CPU と読み書きは前に呼んだときからの差
 pub fn list() -> Result<Vec<Proc>, String> {
-    // 大きさが足りなければ増やして取り直す
-    let mut buf: Vec<u8> = vec![0u8; 1 << 20];
+    let ncpu = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
+    let hung = crate::sys_tools::hung_pids();
+    let now = Instant::now();
+    let mut guard = STATE.lock().map_err(|e| e.to_string())?;
+    let state = guard.get_or_insert_with(|| State {
+        last: None,
+        prev: HashMap::new(),
+        paths: HashMap::new(),
+        descs: HashMap::new(),
+        buf: vec![0u8; 1 << 19],
+    });
+    // 大きさが足りなければ増やして取り直す (バッファは毎回再利用)
     loop {
         let mut ret = 0u32;
-        let st = unsafe { NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, buf.as_mut_ptr() as *mut c_void, buf.len() as u32, &mut ret) };
+        let st = unsafe {
+            NtQuerySystemInformation(
+                SYSTEM_PROCESS_INFORMATION,
+                state.buf.as_mut_ptr() as *mut c_void,
+                state.buf.len() as u32,
+                &mut ret,
+            )
+        };
         if st == STATUS_INFO_LENGTH_MISMATCH {
-            buf.resize((ret as usize).max(buf.len() * 2) + 65536, 0);
+            let next_len = (ret as usize).max(state.buf.len() * 2) + 65536;
+            state.buf.resize(next_len, 0);
             continue;
         }
         if st < 0 {
@@ -166,21 +188,17 @@ pub fn list() -> Result<Vec<Proc>, String> {
         }
         break;
     }
-
-    let ncpu = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
-    let now = Instant::now();
-    let mut guard = STATE.lock().map_err(|e| e.to_string())?;
-    let state = guard.get_or_insert_with(|| State { last: None, prev: HashMap::new(), paths: HashMap::new(), descs: HashMap::new() });
     let dt = state.last.map(|t| now.duration_since(t).as_secs_f64()).unwrap_or(0.0);
+    let buf_len = state.buf.len();
 
     let mut out = Vec::new();
     let mut next_prev: HashMap<(u32, i64), Prev> = HashMap::new();
     let mut off = 0usize;
     loop {
-        if off + 256 > buf.len() {
+        if off + 256 > buf_len {
             break;
         }
-        let e = &buf[off..];
+        let e = &state.buf[off..];
         let next: u32 = rd(e, 0);
         let threads: u32 = rd(e, 4);
         let private_ws: i64 = rd(e, 8);
@@ -263,6 +281,7 @@ pub fn list() -> Result<Vec<Proc>, String> {
             session,
             start_ms: filetime_to_ms(create),
             suspended,
+            not_responding: hung.contains(&pid),
             ..Default::default()
         });
         if next == 0 {
@@ -272,6 +291,9 @@ pub fn list() -> Result<Vec<Proc>, String> {
     }
     // 終わったプロセスの記録は捨てる
     state.paths.retain(|k, _| next_prev.contains_key(k));
+    if state.descs.len() > 512 {
+        state.descs.clear();
+    }
     state.prev = next_prev;
     state.last = Some(now);
     Ok(out)

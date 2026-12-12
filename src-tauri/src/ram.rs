@@ -171,6 +171,61 @@ fn purge_system_memory_lists() -> bool {
     }
 }
 
+/// 自分自身と子プロセス (WebView2 レンダラー・GPU 等) の未使用ワーキングセットだけを解放する。
+/// トレイ格納時や最小化時に呼ぶと、裏常駐中の RAM 消費を大幅に下げられる。
+pub fn trim_self_and_children() -> usize {
+    let me = std::process::id();
+    let mut targets = std::collections::HashSet::new();
+    targets.insert(me);
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut pairs = Vec::new();
+            let mut e = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut e).is_ok() {
+                loop {
+                    pairs.push((e.th32ProcessID, e.th32ParentProcessID));
+                    if Process32NextW(snap, &mut e).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+            // 親→子→孫 (WebView2 のサブプロセス群) までたどる
+            for _ in 0..3 {
+                let mut added = false;
+                for &(pid, ppid) in &pairs {
+                    if targets.contains(&ppid) && targets.insert(pid) {
+                        added = true;
+                    }
+                }
+                if !added {
+                    break;
+                }
+            }
+        }
+        let mut trimmed = 0usize;
+        for pid in targets {
+            let h = if pid == me {
+                Ok(GetCurrentProcess())
+            } else {
+                OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            };
+            if let Ok(h) = h {
+                if SetProcessWorkingSetSize(h, usize::MAX, usize::MAX).is_ok() {
+                    trimmed += 1;
+                }
+                if pid != me {
+                    let _ = CloseHandle(h);
+                }
+            }
+        }
+        trimmed
+    }
+}
+
 /// 実行中の各プロセスの未使用ワーキングセットを解放する (管理者権限がなくても自分のアプリは全部効く)
 fn trim_all_working_sets() -> usize {
     let mut trimmed = 0usize;

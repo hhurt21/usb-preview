@@ -1,13 +1,19 @@
 //! 自分でつけた名前と履歴の保存先: %APPDATA%\usb-watch
 
+#[allow(unused_imports)]
+use crate::ssort::SSort;
 use crate::watch::Change;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 static FILE_LOCK: Mutex<()> = Mutex::new(());
+static SETTINGS_CACHE: OnceLock<Mutex<Option<AppSettings>>> = OnceLock::new();
+fn settings_cache() -> &'static Mutex<Option<AppSettings>> {
+    SETTINGS_CACHE.get_or_init(|| Mutex::new(None))
+}
 
 pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
@@ -123,6 +129,24 @@ pub struct AppSettings {
     /// 自動解放をチェック・実行する間隔 (分)
     #[serde(default = "default_ram_interval")]
     pub auto_ram_interval_min: u32,
+    /// GPU 温度アラートのしきい値 (℃、0 なら無効)
+    #[serde(default = "default_gpu_alert")]
+    pub alert_gpu_temp: u32,
+    /// メモリ使用率アラートのしきい値 (%、0 なら無効)
+    #[serde(default = "default_ram_alert")]
+    pub alert_ram_pct: u32,
+    /// Bluetooth 電池 20% 以下で通知
+    #[serde(default = "default_true")]
+    pub alert_bt_low: bool,
+    /// ゲームモード自動最適化を有効にするか
+    #[serde(default)]
+    pub game_mode_enabled: bool,
+    /// ゲームモード対象の実行ファイル名一覧 (例: Overwatch.exe)
+    #[serde(default)]
+    pub game_mode_exes: Vec<String>,
+    /// Ctrl+Shift+M でマイク即ミュートを有効にするか
+    #[serde(default)]
+    pub mic_hotkey_enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -137,6 +161,14 @@ fn default_ram_interval() -> u32 {
     15
 }
 
+fn default_gpu_alert() -> u32 {
+    85
+}
+
+fn default_ram_alert() -> u32 {
+    92
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -146,6 +178,12 @@ impl Default for AppSettings {
             auto_ram_boost: false,
             auto_ram_threshold_pct: 80,
             auto_ram_interval_min: 15,
+            alert_gpu_temp: 85,
+            alert_ram_pct: 92,
+            alert_bt_low: true,
+            game_mode_enabled: false,
+            game_mode_exes: Vec::new(),
+            mic_hotkey_enabled: false,
         }
     }
 }
@@ -155,10 +193,19 @@ fn settings_path() -> PathBuf {
 }
 
 pub fn load_settings() -> AppSettings {
-    std::fs::read_to_string(settings_path())
+    if let Ok(g) = settings_cache().lock() {
+        if let Some(cached) = g.as_ref() {
+            return cached.clone();
+        }
+    }
+    let loaded: AppSettings = std::fs::read_to_string(settings_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Ok(mut g) = settings_cache().lock() {
+        *g = Some(loaded.clone());
+    }
+    loaded
 }
 
 pub fn save_settings(s: &AppSettings) -> Result<AppSettings, String> {
@@ -169,12 +216,15 @@ pub fn save_settings(s: &AppSettings) -> Result<AppSettings, String> {
         .into_iter()
         .map(|id| id.to_ascii_uppercase())
         .collect();
-    clean.watched_ids.sort();
+    clean.watched_ids.ssort();
     clean.watched_ids.dedup();
     let txt = serde_json::to_string_pretty(&clean).map_err(|e| e.to_string())?;
     let tmp = settings_path().with_extension("json.tmp");
     std::fs::write(&tmp, txt).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, settings_path()).map_err(|e| e.to_string())?;
+    if let Ok(mut c) = settings_cache().lock() {
+        *c = Some(clean.clone());
+    }
     Ok(clean)
 }
 

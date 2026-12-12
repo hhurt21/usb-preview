@@ -388,8 +388,9 @@ async function loadDiag() {
 
 const diagVisible = () => !document.getElementById("tab-diag").hidden;
 setInterval(() => {
-  if (!document.hidden) refreshRam(false);
-}, 4000);
+  if (!document.hidden && !document.body.classList.contains("tm-only") && !document.body.classList.contains("hud-only"))
+    refreshRam(false);
+}, 10000);
 listen("ram-boosted", () => refreshRam(false));
 
 document.getElementById("diagReload").onclick = () => {
@@ -397,6 +398,45 @@ document.getElementById("diagReload").onclick = () => {
   diagState.spec = null;
   loadDiag();
 };
+
+document.getElementById("diagReportCopy")?.addEventListener("click", async () => {
+  const b = document.getElementById("diagReportCopy");
+  b.disabled = true;
+  b.textContent = "まとめています…";
+  try {
+    const [hist, evs, spec] = await Promise.all([
+      invoke("get_history", { limit: 30 }).catch(() => []),
+      diagState.events ? Promise.resolve(diagState.events) : invoke("get_system_events").catch(() => []),
+      diagState.spec ? Promise.resolve(diagState.spec) : invoke("get_spec").catch(() => null),
+    ]);
+    const lines = [
+      `=== USB 見張り トラブル診断まとめ (${new Date().toLocaleString("ja-JP")}) ===`,
+      `[OS] ${spec?.os?.name || "?"} (${spec?.os?.version || ""})`,
+      `[CPU] ${(spec?.cpu?.[0]?.name || "?").trim()}`,
+      `[メモリ] ${spec?.memory?.total ? Math.round(spec.memory.total / 1024 ** 3) + " GB" : "?"}`,
+      `[GPU] ${(spec?.gpu || []).map((g) => g.name).join(" / ")}`,
+      "",
+      `[不調・エラーの USB 機器]`,
+      ...(state.devices || [])
+        .filter((d) => d.present && (d.status === "problem" || (d.removed_10min || 0) >= 3))
+        .map((d) => `- ${displayName(d)} (${d.status}${d.problem ? ` code=${d.problem}` : ""}, 10分で外れた=${d.removed_10min || 0}回)`),
+      "",
+      `[最近の USB 抜き差し履歴 (最新15件)]`,
+      ...hist.slice(0, 15).map((ch) => `- ${fmtTime(ch.time)} ${ch.kind}: ${(ch.items || []).map((i) => i.name).join(", ")}`),
+      "",
+      `[直近30日の Windows 重要エラー (最新10件)]`,
+      ...(evs || []).slice(0, 10).map((e) => `- ${new Date(e.time).toLocaleString("ja-JP")} [${e.kind}] ${e.title}`),
+    ];
+    await navigator.clipboard.writeText(lines.join("\n"));
+    b.textContent = "コピーしました！";
+    setTimeout(() => (b.textContent = "トラブル報告用にまとめてコピー"), 2500);
+  } catch (err) {
+    alert("コピーできませんでした: " + err);
+    b.textContent = "トラブル報告用にまとめてコピー";
+  } finally {
+    b.disabled = false;
+  }
+});
 
 document.getElementById("diag").addEventListener("change", async (e) => {
   if (["ramAutoOn", "ramAutoThr", "ramAutoIv"].includes(e.target.id)) {

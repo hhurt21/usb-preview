@@ -514,12 +514,18 @@ function usbNodeHtml(d, depth) {
     if (pinfo.max_power_ma) subParts.push(`${pinfo.max_power_ma}mA`);
   }
   const sub = subParts.join("・");
+  const hubLimit = /3\.0|3\.1|3\.2|SuperSpeed/i.test(d.name + " " + (pinfo?.speed_label || "")) ? 900 : 500;
+  const hubPct = hub && hubMa > 0 ? Math.min(100, Math.round((hubMa / hubLimit) * 100)) : 0;
+  const hubPowerHtml =
+    hub && hubMa > 0
+      ? `<span class="sbar ${hubPct >= 90 ? "low" : ""}" style="height:5px;margin-top:3px" title="ハブ合計電力 ${hubMa} / ${hubLimit} mA"><span style="width:${hubPct}%"></span></span>${hubPct >= 90 ? `<span class="usb-warn">⚠ ハブ電力に余裕がありません（${hubMa} / ${hubLimit}mA）</span>` : ""}`
+      : "";
   const slowWarn = pinfo?.slow_port
     ? `<span class="usb-warn">⚠ USB 3.0 対応ですが USB 2.0 で動いています</span>`
     : "";
   const rowHtml = `<button class="mrow utree-row ${flap ? "flap" : ""} ${hub ? "is-hub" : ""}" data-open="${esc(d.id)}" title="${esc(d.name)}">
       <span class="mic-wrap">${iconSvg(guessUsbIcon(d), hub ? 26 : 30)}</span>
-      <span class="mtext"><span class="mname">${port}${esc(mapName(d))}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}${slowWarn}${flap ? `<span class="flapnote">くり返し外れています</span>` : ""}</span>
+      <span class="mtext"><span class="mname">${port}${esc(mapName(d))}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}${hubPowerHtml}${slowWarn}${flap ? `<span class="flapnote">くり返し外れています</span>` : ""}</span>
       ${d.status !== "ok" ? statusBadge(d) : ""}
     </button>`;
   return `<li>${rowHtml}${childHtml.length ? `<ul>${childHtml.join("")}</ul>` : ""}</li>`;

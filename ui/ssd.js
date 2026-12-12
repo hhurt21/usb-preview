@@ -295,11 +295,11 @@ document.getElementById("ssd").addEventListener("click", async (e) => {
   const msg = document.getElementById("ssdPolMsg");
   const mode = all ? all.dataset.polAll : b.dataset.mode;
   const dir = (document.getElementById("ssdBase")?.value || "").trim();
+  if (dir) ssdState.base = dir;
   if (mode === "move" && !dir) {
     setMsg(msg, "キャッシュを置くフォルダーを入れてください（例：D:\\BrowserCache）", "err");
     return;
   }
-  ssdState.base = dir || ssdState.base;
   setMsg(msg, "書いています…");
   const ids = all
     ? ssdState.policy.filter((p) => p.installed && p.state !== "none" && p.state !== MODE_STATE[mode]).map((p) => p.id)
