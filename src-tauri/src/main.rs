@@ -15,6 +15,7 @@ mod perf;
 mod power;
 mod power_tools;
 mod ram;
+mod repair_tools;
 mod smart;
 mod sound;
 mod spec;
@@ -722,6 +723,48 @@ async fn trigger_power_action(action: String) -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn get_discord_status() -> Vec<repair_tools::DiscordVariantStatus> {
+    tauri::async_runtime::spawn_blocking(repair_tools::get_discord_status)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn refresh_text_input_host() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(repair_tools::refresh_text_input_host)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn fix_discord_input(variant: String, clear_cache: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || repair_tools::fix_discord_input(&variant, clear_cache))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_tune_status() -> Result<repair_tools::TuneStatus, String> {
+    tauri::async_runtime::spawn_blocking(repair_tools::get_tune_status)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn apply_nic_optimize() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(repair_tools::apply_nic_optimize)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn apply_usb_pcie_power_off() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(repair_tools::apply_usb_pcie_power_off)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// 1 つだけ開くための目印 (名前付きミューテックス)。取れたら true。
 /// 取れたハンドルはアプリが終わるまで持ち続ける。
 fn take_single_instance() -> bool {
@@ -960,6 +1003,12 @@ fn main() {
             set_display_hz,
             apply_display_preset,
             trigger_power_action,
+            get_discord_status,
+            refresh_text_input_host,
+            fix_discord_input,
+            get_tune_status,
+            apply_nic_optimize,
+            apply_usb_pcie_power_off,
         ])
         .run(tauri::generate_context!())
         .expect("起動できませんでした");

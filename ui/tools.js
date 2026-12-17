@@ -30,6 +30,10 @@ const toolsState = {
   wingetBusy: false,
   // 電源タイマー
   powerTimer: null, // { action, mode: 'countdown'|'idle', remainSec, idleSec, needIdleSec }
+  discordList: [],
+  discordBusy: false,
+  tuneStatus: null,
+  tuneBusy: false,
 };
 
 function toolsVisible() {
@@ -373,18 +377,76 @@ function renderTools() {
           : `<p class="sub" style="margin-top:6px">ボタンを押すと Windows の winget を使って更新可能なソフトを探します（数秒かかります）。</p>`
       }
     </section>
+
+    <!-- 11. Discord 文字入力修復 & IME リフレッシュ -->
+    <section class="scard ssd-wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3 style="margin:0"><span class="mic-wrap big">${iconSvg("other", 28)}</span>Discord 文字入力修復 ＆ IME リフレッシュ</h3>
+        <div class="row-btns">
+          <button id="tlImeRefresh">🔄 TextInputHost を再起動</button>
+          <button class="small-btn" id="tlDiscordReload">状態更新</button>
+        </div>
+      </div>
+      <p class="sub">文字重複・変換できない・Enter 誤送信などが起きたときに、ハードウェアアクセラレーションを ON に戻しキャッシュを削除して対象版だけ再起動します（ログインは消えません）。</p>
+      ${
+        toolsState.discordList.filter((d) => d.installed).length
+          ? `<div class="diag-list" style="margin-top:8px">${toolsState.discordList
+              .filter((d) => d.installed)
+              .map(
+                (d) => `<div class="startup-row">
+                  <div>
+                    <b>${esc(d.label)}</b>
+                    <span class="badge ${d.running ? "ok" : "absent"}" style="margin-left:6px">${d.running ? "起動中" : "停止中"}</span>
+                    <span class="sub" style="margin-left:8px">ハードウェアアクセラレーション: <b>${d.hw_accel === true ? "ON" : d.hw_accel === false ? "OFF" : "不明"}</b></span>
+                  </div>
+                  <div class="row-btns">
+                    <button class="primary small-btn" data-tl-discord-fix="${esc(d.id)}" data-tl-discord-cache="1" ${toolsState.discordBusy ? "disabled" : ""}>修復＋キャッシュ削除</button>
+                    <button class="small-btn" data-tl-discord-fix="${esc(d.id)}" data-tl-discord-cache="0" ${toolsState.discordBusy ? "disabled" : ""}>設定のみ修復</button>
+                  </div>
+                </div>`,
+              )
+              .join("")}</div>`
+          : `<p class="sub">Discord の設定フォルダが見つかりません。</p>`
+      }
+      <div class="msgline" id="tlDiscordMsg"></div>
+    </section>
+
+    <!-- 12. 有線 LAN ＆ USB・PCIe 省電力 最適化 -->
+    <section class="scard ssd-wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3 style="margin:0"><span class="mic-wrap big">${iconSvg("ethernet", 28)}</span>有線 LAN ＆ USB・PCIe 省電力 最適化</h3>
+        <button class="small-btn" id="tlTuneReload">状態更新</button>
+      </div>
+      <p class="sub">有線 LAN の 100Mbps 落ち対策（オートネゴシエーション＋オフロード有効化）と、マウス・キーボードの引っかかり対策（USB・Bluetooth・PCIe 省電力 OFF）をワンクリックで適用します（管理者権限が必要です）。</p>
+      ${
+        toolsState.tuneStatus
+          ? `<div class="sub" style="margin-bottom:8px">
+              有線 LAN：<b>${esc(toolsState.tuneStatus.nic_name || "なし")}</b>（${esc(toolsState.tuneStatus.link_speed || "−")} / 速度設定: <b>${esc(toolsState.tuneStatus.speed_duplex || "−")}</b>）
+              ／ USB セレクティブサスペンド(AC): <b>${toolsState.tuneStatus.usb_suspend_ac === 0 ? "無効 (OK)" : toolsState.tuneStatus.usb_suspend_ac === 1 ? "有効" : "−"}</b>
+              ／ PCIe 省電力(AC): <b>${toolsState.tuneStatus.pcie_aspm_ac === 0 ? "オフ (OK)" : toolsState.tuneStatus.pcie_aspm_ac != null ? "有効" : "−"}</b>
+            </div>`
+          : ""
+      }
+      <div class="row-btns">
+        <button class="primary" id="tlNicOpt" ${toolsState.tuneBusy ? "disabled" : ""}>🌐 有線 LAN を最適化（1Gbps＋オフロード）</button>
+        <button class="primary" id="tlUsbPcieOpt" ${toolsState.tuneBusy ? "disabled" : ""}>⚡ USB・Bluetooth・PCIe 省電力を OFF</button>
+      </div>
+      <div class="msgline" id="tlTuneMsg"></div>
+    </section>
   </div>`;
 }
 
 async function loadTools() {
   renderTools();
-  const [plans, game, modes, wins, bt, nd] = await Promise.all([
+  const [plans, game, modes, wins, bt, nd, dlist, ts] = await Promise.all([
     invoke("list_power_plans").catch(() => []),
     invoke("get_active_game_mode").catch(() => null),
     invoke("list_display_modes").catch(() => []),
     invoke("list_windows").catch(() => []),
     invoke("get_bt_batteries").catch(() => []),
     invoke("get_net_diag").catch(() => null),
+    invoke("get_discord_status").catch(() => []),
+    invoke("get_tune_status").catch(() => null),
   ]);
   toolsState.plans = plans || [];
   toolsState.activeGame = game;
@@ -392,6 +454,8 @@ async function loadTools() {
   toolsState.windows = wins || [];
   toolsState.bt = bt || [];
   toolsState.netDiag = nd;
+  toolsState.discordList = dlist || [];
+  toolsState.tuneStatus = ts;
   if (toolsVisible()) renderTools();
 }
 
@@ -739,6 +803,83 @@ document.getElementById("toolsBody")?.addEventListener("click", async (e) => {
       toolsState.wingetBusy = false;
       renderTools();
       setMsg(document.getElementById("tlWgMsg"), String(err), "err");
+    }
+    return;
+  }
+  // Discord 修復 & TextInputHost
+  if (e.target.id === "tlImeRefresh") {
+    const m = document.getElementById("tlDiscordMsg");
+    setMsg(m, "TextInputHost を再起動しています…");
+    try {
+      const res = await invoke("refresh_text_input_host");
+      setMsg(m, res, "good");
+    } catch (err) {
+      setMsg(m, String(err), "err");
+    }
+    return;
+  }
+  if (e.target.id === "tlDiscordReload") {
+    toolsState.discordList = await invoke("get_discord_status").catch(() => []);
+    renderTools();
+    return;
+  }
+  const dFix = e.target.closest("[data-tl-discord-fix]");
+  if (dFix) {
+    const variant = dFix.dataset.tlDiscordFix;
+    const clearCache = dFix.dataset.tlDiscordCache === "1";
+    toolsState.discordBusy = true;
+    renderTools();
+    setMsg(document.getElementById("tlDiscordMsg"), "Discord を修復しています…");
+    try {
+      const res = await invoke("fix_discord_input", { variant, clearCache });
+      toolsState.discordList = await invoke("get_discord_status").catch(() => []);
+      toolsState.discordBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlDiscordMsg"), res, "good");
+    } catch (err) {
+      toolsState.discordBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlDiscordMsg"), String(err), "err");
+    }
+    return;
+  }
+  // 有線 LAN & USB/PCIe 省電力 最適化
+  if (e.target.id === "tlTuneReload") {
+    toolsState.tuneStatus = await invoke("get_tune_status").catch(() => null);
+    renderTools();
+    return;
+  }
+  if (e.target.id === "tlNicOpt") {
+    toolsState.tuneBusy = true;
+    renderTools();
+    setMsg(document.getElementById("tlTuneMsg"), "有線 LAN を最適化しています（数秒通信が切れます）…");
+    try {
+      const res = await invoke("apply_nic_optimize");
+      toolsState.tuneStatus = await invoke("get_tune_status").catch(() => null);
+      toolsState.tuneBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlTuneMsg"), res, "good");
+    } catch (err) {
+      toolsState.tuneBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlTuneMsg"), String(err), "err");
+    }
+    return;
+  }
+  if (e.target.id === "tlUsbPcieOpt") {
+    toolsState.tuneBusy = true;
+    renderTools();
+    setMsg(document.getElementById("tlTuneMsg"), "USB・Bluetooth・PCIe 省電力を OFF にしています…");
+    try {
+      const res = await invoke("apply_usb_pcie_power_off");
+      toolsState.tuneStatus = await invoke("get_tune_status").catch(() => null);
+      toolsState.tuneBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlTuneMsg"), res, "good");
+    } catch (err) {
+      toolsState.tuneBusy = false;
+      renderTools();
+      setMsg(document.getElementById("tlTuneMsg"), String(err), "err");
     }
   }
 });
